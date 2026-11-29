@@ -24,14 +24,13 @@ import { ApiConsoleModal } from './components/ApiConsoleModal';
 import { GoalSelectionModal, GoalPreference } from './components/GoalSelectionModal';
 import { FindTutorsHero } from './components/FindTutorsHero';
 import { GoalQuizBanner } from './components/GoalQuizBanner';
-import { TutorLeaderboard } from './components/TutorLeaderboard';
 import { PlacesSection } from './components/PlacesSection';
 import { WeeklyAvailabilityPanel } from './components/WeeklyAvailabilityPanel';
 import { DevRoleSwitcher } from './components/DevRoleSwitcher';
 import { PilotTopBanner } from './components/pilot/PilotTopBanner';
-import { PilotFeedbackModal, FloatingFeedbackButton } from './components/pilot/PilotFeedbackModal';
+import { PilotFeedbackModal } from './components/pilot/PilotFeedbackModal';
 import { PilotMicroSurveyModal, SurveyKind } from './components/pilot/PilotMicroSurveyModal';
-import { PilotConsentNotice } from './components/pilot/PilotConsentNotice';
+import { PrivacyDetailsModal } from './components/pilot/PilotConsentNotice';
 import { useAuth } from './context/AuthContext';
 import { useLanguage } from './context/LanguageContext';
 import {
@@ -61,6 +60,7 @@ export default function App() {
   const [priceFilter, setPriceFilter] = useState<string>('all');
   const [timeFilter, setTimeFilter] = useState<string>('all');
   const [superTutorOnly, setSuperTutorOnly] = useState<boolean>(false);
+  const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [savedOnly, setSavedOnly] = useState<boolean>(false);
   const [savedTutorIds, setSavedTutorIds] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<string>('rating');
@@ -346,7 +346,7 @@ export default function App() {
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#F3F5F9] text-[#172033] flex flex-col selection:bg-[#2445C8]/20">
       {/* Pilot Mode Banner */}
-      <PilotTopBanner onOpenFeedback={() => setIsFeedbackOpen(true)} />
+      <PilotTopBanner onOpenFeedback={() => setIsFeedbackOpen(true)} onOpenPrivacy={() => setIsPrivacyOpen(true)} />
 
       {/* Traditional Signature of Khmer Art Header Strip (Public Homepage Only) */}
 
@@ -406,6 +406,8 @@ export default function App() {
                 const el = document.getElementById('tutors-grid');
                 if (el) el.scrollIntoView({ behavior: 'smooth' });
               }}
+              selectedFocus={selectedFocus}
+              onShowAll={() => setSelectedFocus('All Focuses')}
             />
 
             <PreplyFilters
@@ -432,17 +434,6 @@ export default function App() {
               id="tutors-grid"
               className="max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 scroll-mt-28 sm:scroll-mt-36"
             >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-4 text-xs text-slate-500 font-medium">
-                <span>
-                  {tutorsState === 'ready' && tutors.length > 0 && (
-                    <>
-                      Showing <strong className="text-[#172033] font-mono">{filteredTutors.length}</strong> of {tutors.length} tutors
-                    </>
-                  )}
-                </span>
-                <span className="hidden sm:inline">Pilot: payments are simulated, no real charges</span>
-              </div>
-
               {tutorsState === 'loading' ? (
                 <p className="py-16 text-center text-[16px] text-[#545B70]">Loading tutors…</p>
               ) : tutorsState === 'error' ? (
@@ -500,28 +491,28 @@ export default function App() {
                         <Heart className="w-6 h-6 stroke-[2]" />
                       </div>
                       <h3 className="font-display text-base font-bold text-[#172033]">
-                        No saved tutors found
+                        No saved tutors yet
                       </h3>
                       <p className="text-slate-600 text-xs max-w-md mx-auto">
-                        You do not have any tutors saved matching your current filters. Click Save on any tutor card to keep them here.
+                        Press Save on a tutor to keep them here.
                       </p>
                       <button
                         onClick={() => setSavedOnly(false)}
                         className="px-5 py-2.5 bg-[#2445C8] hover:bg-[#1c37a4] text-white font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
                       >
-                        Show All Tutors
+                        Show all tutors
                       </button>
                     </>
                   ) : (
                     <>
                       <p className="text-slate-600 text-sm">
-                        No tutors found matching your current filter criteria.
+                        No tutor matches these filters. Try a wider price or time.
                       </p>
                       <button
                         onClick={handleResetFilters}
                         className="px-5 py-2.5 bg-[#2445C8] hover:bg-[#1c37a4] text-white font-bold text-xs rounded-xl shadow-sm transition-colors cursor-pointer"
                       >
-                        Reset All Filters
+                        Clear filters
                       </button>
                     </>
                   )}
@@ -529,15 +520,6 @@ export default function App() {
               )}
             </div>
 
-            {/* Rankings sit after the list: visitors come to browse tutors first. */}
-            <TutorLeaderboard
-              tutors={tutors}
-              onSelectTutor={(tutor) => {
-                setSelectedPreviewTutorId(tutor.id);
-                const el = document.getElementById('tutors-grid');
-                if (el) el.scrollIntoView({ behavior: 'smooth' });
-              }}
-            />
           </div>
         )}
 
@@ -657,6 +639,12 @@ export default function App() {
             </button>
             <button onClick={() => setActiveView('teach')} className="text-left text-[#172033] hover:text-[#2445C8] cursor-pointer">
               Teach Khmer
+            </button>
+            <button onClick={() => setIsFeedbackOpen(true)} className="text-left text-[#172033] hover:text-[#2445C8] cursor-pointer">
+              Send feedback
+            </button>
+            <button onClick={() => setIsPrivacyOpen(true)} className="text-left text-[#172033] hover:text-[#2445C8] cursor-pointer">
+              What we record
             </button>
             <a href="mailto:support@khmertutors.com" className="text-[#172033] hover:text-[#2445C8]">
               support@khmertutors.com
@@ -784,7 +772,6 @@ export default function App() {
 
       {import.meta.env.DEV && <DevRoleSwitcher onNavigate={(view) => setActiveView(view)} />}
 
-      <FloatingFeedbackButton onOpen={() => setIsFeedbackOpen(true)} />
 
       <PilotFeedbackModal
         isOpen={isFeedbackOpen}
@@ -799,7 +786,7 @@ export default function App() {
         tutorName={surveyTutorName}
       />
 
-      <PilotConsentNotice />
+      {isPrivacyOpen && <PrivacyDetailsModal onClose={() => setIsPrivacyOpen(false)} />}
     </div>
   );
 }

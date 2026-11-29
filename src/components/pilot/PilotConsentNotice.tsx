@@ -1,110 +1,54 @@
-import React, { useState, useEffect } from 'react';
-import { ShieldCheck, Info, X } from 'lucide-react';
+import React from 'react';
+import { X } from 'lucide-react';
 
-export const PilotConsentNotice: React.FC = () => {
-  const [visible, setVisible] = useState(false);
-  const [modalOpen, setModalOpen] = useState(false);
-
-  useEffect(() => {
-    try {
-      const consented = localStorage.getItem('kto_pilot_consent_accepted');
-      if (!consented) {
-        setVisible(true);
-      }
-    } catch {}
-  }, []);
-
-  const handleAccept = () => {
-    try {
-      localStorage.setItem('kto_pilot_consent_accepted', 'true');
-    } catch {}
-    setVisible(false);
-  };
-
-  if (!visible) return null;
-
-  return (
-    <>
-      <div className="fixed bottom-3 left-3 right-3 sm:left-auto sm:right-6 sm:bottom-6 sm:max-w-md bg-white text-[#172033] p-3 sm:p-4 rounded-[14px] shadow-[0_8px_30px_rgba(23,32,51,0.12)] border border-[#DCE3EE] z-40 text-xs font-sans animate-in slide-in-from-bottom duration-200">
-        <div className="flex items-start gap-2.5">
-          <ShieldCheck className="w-5 h-5 text-[#2445C8] shrink-0 mt-0.5" />
-          <div className="flex-1 space-y-1">
-            <div className="font-semibold text-[#172033] text-sm flex items-center gap-1.5">
-              <span>Pilot privacy notice</span>
-            </div>
-            <p className="text-sm text-[#545B70] leading-relaxed">
-              During this pilot we record anonymous usage (pages visited, bookings made) to improve the service.
-            </p>
-            <div className="pt-2 flex items-center gap-2">
-              <button
-                onClick={handleAccept}
-                className="min-h-[40px] px-4 py-2 bg-[#2445C8] hover:bg-[#1c37a4] text-white font-bold rounded-lg text-xs transition-colors cursor-pointer"
-              >
-                OK
-              </button>
-              <button
-                onClick={() => setModalOpen(true)}
-                className="text-[#172033] underline text-sm min-h-[40px] px-1 cursor-pointer"
-              >
-                What we collect
-              </button>
-            </div>
-          </div>
-          <button
-            onClick={() => setVisible(false)}
-            className="text-[#545B70] hover:text-[#172033] p-2 -m-1"
-            title="Dismiss notice"
-            aria-label="Dismiss privacy notice"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
+/** Plain-language details of what the pilot records. Opened from the top bar or the footer. */
+export const PrivacyDetailsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
+  <div
+    className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#172033]/60"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="privacy-title"
+    onClick={onClose}
+  >
+    <div
+      className="bg-white rounded-[14px] max-w-lg w-full p-6 sm:p-7 text-[#172033] max-h-[85vh] overflow-y-auto"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="flex items-start justify-between gap-4">
+        <h3 id="privacy-title" className="text-xl font-bold">What we record during the pilot</h3>
+        <button onClick={onClose} className="p-2 -m-2 text-[#545B70] hover:text-[#172033] cursor-pointer" aria-label="Close">
+          <X className="w-5 h-5" />
+        </button>
       </div>
 
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs font-sans">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 text-slate-800 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-[#2445C8]" />
-                <h3 className="font-bold text-base text-slate-900">Pilot Test Privacy & Safety Note</h3>
-              </div>
-              <button onClick={() => setModalOpen(false)} className="p-1 text-slate-400 hover:text-slate-700">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      <div className="mt-4 space-y-4 text-[15px] leading-relaxed text-[#545B70]">
+        <p>
+          KhmerTutors Online is a small test with invited learners and Cambodian university students. To see what
+          works, we keep a simple record of:
+        </p>
+        <ul className="list-disc pl-5 space-y-1.5">
+          <li>which pages are opened, and when someone signs up or books a lesson</li>
+          <li>the feedback and lesson ratings you send us</li>
+          <li>your browser and screen size, so we can fix layout problems</li>
+        </ul>
+        <p>
+          Payments are simulated with pilot credit, so no card details are ever asked for or stored.
+        </p>
+        <p>
+          To see or delete what we hold about you, email{' '}
+          <a href="mailto:support@khmertutors.com" className="text-[#2445C8] underline underline-offset-2">
+            support@khmertutors.com
+          </a>
+          .
+        </p>
+      </div>
 
-            <div className="text-xs space-y-3 leading-relaxed text-slate-600">
-              <p>
-                <strong>KhmerTutors Online (KTO)</strong> is conducting an invite-only pilot test connecting foreign expats in Phnom Penh with verified Cambodian university student tutors (RUPP, ITC, PUC).
-              </p>
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
-                <div className="font-bold text-slate-800">What we collect during the pilot:</div>
-                <ul className="list-disc pl-4 space-y-1 text-slate-600">
-                  <li>Anonymous funnel milestones (sign-up, profile views, trial booking completion)</li>
-                  <li>In-app feedback, bug reports, and short post-lesson ease-of-use ratings</li>
-                  <li>Diagnostic metadata (browser, screen resolution) to ensure responsive rendering across mobile and desktop</li>
-                </ul>
-              </div>
-              <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-1">
-                <div className="font-bold text-amber-900">Payments & Test Security:</div>
-                <p className="text-amber-800">
-                  Pilot test transactions are conducted using Sandbox accounts or complimentary pilot student trial credits. No real money is captured without explicit sandbox labeling.
-                </p>
-              </div>
-            </div>
-
-            <div className="pt-2 flex justify-end">
-              <button
-                onClick={() => setModalOpen(false)}
-                className="px-4 py-2 bg-[#2445C8] hover:bg-[#1c37a4] text-white font-bold text-xs rounded-xl"
-              >
-                Understood
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
-  );
-};
+      <button
+        onClick={onClose}
+        className="mt-6 h-11 px-5 rounded-[10px] bg-[#2445C8] hover:bg-[#1c37a4] text-white text-[15px] font-semibold cursor-pointer"
+      >
+        Close
+      </button>
+    </div>
+  </div>
+);

@@ -5,9 +5,10 @@ import { useLanguage } from '../../context/LanguageContext';
 
 interface PilotTopBannerProps {
   onOpenFeedback: () => void;
+  onOpenPrivacy: () => void;
 }
 
-export const PilotTopBanner: React.FC<PilotTopBannerProps> = ({ onOpenFeedback }) => {
+export const PilotTopBanner: React.FC<PilotTopBannerProps> = ({ onOpenFeedback, onOpenPrivacy }) => {
   const [dismissed, setDismissed] = useState<boolean>(() => pilotStore.isBannerDismissed());
   const { language, t } = useLanguage();
 
@@ -27,8 +28,8 @@ export const PilotTopBanner: React.FC<PilotTopBannerProps> = ({ onOpenFeedback }
             t('lang.notice')
           ) : (
             <>
-              <span className="sm:hidden">No real charges.</span>
-              <span className="hidden sm:inline">Payments are simulated and nothing is charged.</span>
+              <span className="sm:hidden">Nothing is charged.</span>
+              <span className="hidden sm:inline">Nothing is charged, and we record anonymous use to improve the site.</span>
             </>
           )}
         </span>
@@ -37,6 +38,12 @@ export const PilotTopBanner: React.FC<PilotTopBannerProps> = ({ onOpenFeedback }
           className="font-semibold text-white underline underline-offset-2 decoration-white/50 hover:decoration-white cursor-pointer ml-1"
         >
           <span>Send feedback</span>
+        </button>
+        <button
+          onClick={onOpenPrivacy}
+          className="hidden sm:inline font-medium text-slate-200 underline underline-offset-2 decoration-white/40 hover:text-white hover:decoration-white cursor-pointer ml-1"
+        >
+          What we record
         </button>
       </div>
 

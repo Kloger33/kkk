@@ -1,14 +1,6 @@
 import React, { useState } from 'react';
 import { Tutor } from '../data/tutorsData';
-import {
-  Star,
-  ShieldCheck,
-  GraduationCap,
-  Calendar,
-  Heart,
-  Eye,
-  Sparkles,
-} from 'lucide-react';
+import { Star, Heart } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { TutorAvatarContent } from './ui/TutorAvatar';
 
@@ -34,6 +26,14 @@ export const PreplyTutorCard: React.FC<PreplyTutorCardProps> = ({
   const [localIsSaved, setLocalIsSaved] = useState(false);
   const isSaved = controlledIsSaved !== undefined ? controlledIsSaved : localIsSaved;
 
+  // Many tutors open their bio with the same line as their headline. Show it once.
+  const headline = (tutor.headline || '').trim();
+  const rawBio = (tutor.bio || '').trim();
+  const bio = headline && rawBio.startsWith(headline) ? rawBio.slice(headline.length).trim() : rawBio;
+  const BIO_LIMIT = 160;
+  const isLongBio = bio.length > BIO_LIMIT;
+  const shortBio = isLongBio ? bio.slice(0, bio.lastIndexOf(' ', BIO_LIMIT)).replace(/[.,;:!?]+$/, '') + '…' : bio;
+
   return (
     <article
       className={`bg-white border rounded-[14px] p-5 sm:p-6 transition-colors flex flex-col sm:flex-row gap-4 sm:gap-6 relative ${
@@ -52,9 +52,11 @@ export const PreplyTutorCard: React.FC<PreplyTutorCardProps> = ({
           {tutor.superTutor && (
             <span className="text-[13px] font-semibold text-[#8A5A00]">Super tutor</span>
           )}
-          <div className="text-[13px] text-[#545B70] tabular-nums">
-            <strong className="text-[#172033]">{tutor.lessonsTaught}</strong> lessons
-          </div>
+          {tutor.lessonsTaught > 0 && (
+            <div className="text-[13px] text-[#545B70] tabular-nums">
+              {tutor.lessonsTaught} {tutor.lessonsTaught === 1 ? 'lesson' : 'lessons'} taught
+            </div>
+          )}
         </div>
       </div>
 
@@ -79,7 +81,7 @@ export const PreplyTutorCard: React.FC<PreplyTutorCardProps> = ({
               ) : (
                 <span className="text-[13px] text-[#545B70]">New tutor</span>
               )}
-              <div className="text-sm font-mono font-bold text-[#172033]">
+              <div className="text-sm font-bold text-[#172033] tabular-nums">
                 ${tutor.hourlyRate}/hr
               </div>
             </div>
@@ -93,16 +95,21 @@ export const PreplyTutorCard: React.FC<PreplyTutorCardProps> = ({
             {tutor.headline}
           </p>
 
-          <p className="text-[15px] text-[#545B70] mt-1.5 leading-relaxed max-w-[62ch]">
-            {bioExpanded ? tutor.bio : `${tutor.bio.slice(0, 140)}...`}
-            <button
-              type="button"
-              onClick={() => setBioExpanded(!bioExpanded)}
-              className="ml-1.5 text-[#2445C8] hover:underline font-semibold inline-flex items-center cursor-pointer"
-            >
-              {bioExpanded ? 'Show less' : 'Read more'}
-            </button>
-          </p>
+          {bio && (
+            <p className="text-[15px] text-[#545B70] mt-1.5 leading-relaxed max-w-[62ch]">
+              {bioExpanded || !isLongBio ? bio : shortBio}
+              {isLongBio && (
+                <button
+                  type="button"
+                  onClick={() => setBioExpanded(!bioExpanded)}
+                  aria-expanded={bioExpanded}
+                  className="ml-1.5 text-[#2445C8] hover:underline font-semibold cursor-pointer"
+                >
+                  {bioExpanded ? 'Show less' : 'Read more'}
+                </button>
+              )}
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center gap-1.5 mt-3">
             {tutor.focusAreas.map((area) => (

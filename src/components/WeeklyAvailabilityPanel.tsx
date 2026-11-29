@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calendar, Clock, GraduationCap, Play, Star, X } from 'lucide-react';
+import { Star, X } from 'lucide-react';
 import { Tutor } from '../data/tutorsData';
 import { useLanguage } from '../context/LanguageContext';
 import { TutorAvatarContent } from './ui/TutorAvatar';
@@ -31,11 +31,11 @@ export const WeeklyAvailabilityPanel: React.FC<WeeklyAvailabilityPanelProps> = (
   };
 
   const PanelBody = (
-    <div className="bg-white border border-slate-200/90 rounded-[14px] p-5 shadow-[0_4px_20px_rgba(20,33,61,0.05)] space-y-4">
+    <div className="bg-white border border-[#DCE3EE] rounded-[14px] p-5 space-y-4">
       {/* Header */}
       <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-slate-100">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-11 h-11 rounded-[8px] bg-[#172033] text-white font-medium text-sm flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-full bg-[#EEF2F7] text-[#172033] font-semibold text-sm overflow-hidden flex items-center justify-center shrink-0">
             <TutorAvatarContent tutor={tutor} />
           </div>
           <div className="min-w-0">
@@ -43,13 +43,14 @@ export const WeeklyAvailabilityPanel: React.FC<WeeklyAvailabilityPanelProps> = (
               <h3 className="font-display font-medium text-base text-[#172033] truncate">
                 {tutor.name}
               </h3>
-              <span className="inline-flex items-center gap-0.5 text-xs tabular-nums font-medium text-[#172033] shrink-0">
-                <Star className="w-3.5 h-3.5 text-[#F2B23A] fill-[#F2B23A]" />
-                {tutor.rating.toFixed(1)}
-              </span>
+              {tutor.reviewsCount > 0 && (
+                <span className="inline-flex items-center gap-0.5 text-xs tabular-nums font-medium text-[#172033] shrink-0">
+                  <Star className="w-3.5 h-3.5 text-[#F2B23A] fill-[#F2B23A]" />
+                  {tutor.rating.toFixed(1)}
+                </span>
+              )}
             </div>
             <div className="text-[13px] text-[#545B70] flex items-center gap-1 truncate mt-0.5">
-              <GraduationCap className="w-3.5 h-3.5 text-[#2445C8] shrink-0" />
               <span className="truncate">{tutor.university}</span>
             </div>
           </div>
@@ -69,14 +70,8 @@ export const WeeklyAvailabilityPanel: React.FC<WeeklyAvailabilityPanelProps> = (
 
       {/* Panel Title & Timezone */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-base font-semibold text-[#172033]">
-          <Calendar className="w-4 h-4 text-[#2445C8]" />
-          <span>{t('panel.title')}</span>
-        </div>
-        <span className="text-[13px] text-[#545B70] flex items-center gap-1 tabular-nums">
-          <Clock className="w-3 h-3" />
-          <span>Phnom Penh time</span>
-        </span>
+        <h4 className="text-base font-semibold text-[#172033]">{t('panel.title')}</h4>
+        <span className="text-[13px] text-[#545B70]">Phnom Penh time</span>
       </div>
 
       <p className="text-[13px] text-[#545B70] -mt-2">{t('panel.clickSlot')}</p>
@@ -110,7 +105,7 @@ export const WeeklyAvailabilityPanel: React.FC<WeeklyAvailabilityPanelProps> = (
                     );
                   })
                 ) : (
-                  <div className="py-3 text-center text-xs text-[#6B7287] tabular-nums">—</div>
+                  <div className="py-3 text-center text-xs text-[#9AA3B5]" aria-label="No open times">–</div>
                 )}
               </div>
             </div>
@@ -120,20 +115,16 @@ export const WeeklyAvailabilityPanel: React.FC<WeeklyAvailabilityPanelProps> = (
 
       {/* Pricing & Actions Footer */}
       <div className="pt-2 border-t border-slate-100 space-y-2.5">
-        <div className="flex items-baseline justify-between text-xs">
-          <span className="text-[#545B70]">
-            Trial: <strong className="tabular-nums text-[#172033]">${tutor.trialPrice}</strong> (30m)
-          </span>
-          <span className="text-[#545B70]">
-            Standard: <strong className="tabular-nums text-[#172033]">${tutor.hourlyRate}/hr</strong>
-          </span>
-        </div>
+        <p className="text-[13px] text-[#545B70]">
+          Trial <strong className="tabular-nums text-[#172033]">${tutor.trialPrice}</strong> for 30 minutes, then{' '}
+          <strong className="tabular-nums text-[#172033]">${tutor.hourlyRate}</strong> an hour.
+        </p>
 
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={() => onBookSlot(tutor, tutor.availability[0]?.day || 'Mon', tutor.availability[0]?.slots[0] || '10:00 AM')}
-            className="min-h-[42px] px-3 py-2 rounded-[10px] bg-[#2445C8] hover:bg-[#1c37a4] text-white text-xs font-medium transition-colors cursor-pointer"
+            className="min-h-[44px] px-3 py-2 rounded-[10px] bg-[#2445C8] hover:bg-[#1c37a4] text-white text-[14px] font-semibold transition-colors cursor-pointer"
           >
             {t('card.bookTrial')} ${tutor.trialPrice}
           </button>
@@ -141,9 +132,8 @@ export const WeeklyAvailabilityPanel: React.FC<WeeklyAvailabilityPanelProps> = (
           <button
             type="button"
             onClick={() => onOpenFullProfile(tutor)}
-            className="min-h-[42px] px-3 py-2 rounded-[10px] bg-[#F3F5F9] hover:bg-slate-200/70 text-[#172033] border border-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            className="min-h-[44px] px-3 py-2 rounded-[10px] bg-white hover:bg-[#EEF2F7] text-[#172033] border border-[#DCE3EE] text-[14px] font-medium transition-colors cursor-pointer"
           >
-            <Play className="w-3.5 h-3.5 text-[#2445C8] fill-[#2445C8]" />
             <span className="truncate">{t('panel.openFull')}</span>
           </button>
         </div>
@@ -154,7 +144,7 @@ export const WeeklyAvailabilityPanel: React.FC<WeeklyAvailabilityPanelProps> = (
   return (
     <>
       {/* Desktop Sticky Side Panel */}
-      <aside className="hidden lg:block lg:sticky lg:top-[176px]" aria-label="Selected Tutor Weekly Availability">
+      <aside className="hidden lg:block lg:sticky lg:top-[152px]" aria-label="Selected Tutor Weekly Availability">
         {PanelBody}
       </aside>
 

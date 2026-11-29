@@ -56,12 +56,12 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     'leaderboard.topRate': 'Top rate/hr',
     'leaderboard.lessonsUnit': 'lessons',
 
-    'filters.allFocuses': 'All Focuses',
-    'filters.searchPlaceholder': 'Search tutor, university, topic...',
+    'filters.allFocuses': 'All tutors',
+    'filters.searchPlaceholder': 'Search by name or university',
     'filters.superTutors': 'Super Tutors',
-    'filters.savedTutors': 'Saved Tutors',
-    'filters.reset': 'Reset',
-    'filters.foundSuffix': 'tutors found',
+    'filters.savedTutors': 'Saved',
+    'filters.reset': 'Clear filters',
+    'filters.foundSuffix': 'tutors',
 
     'card.nativeKhmer': 'Native Khmer',
     'card.bookTrial': 'Book trial',
@@ -74,10 +74,10 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     'toast.viewSaved': 'View saved',
     'toast.undo': 'Undo',
 
-    'panel.title': 'Weekly Availability',
+    'panel.title': 'Open times each week',
     'panel.subtitle': 'Select any tutor card to inspect their 7-day Phnom Penh (GMT+7) slots.',
-    'panel.openFull': 'Video & Full Profile',
-    'panel.clickSlot': 'Click an open time slot to book directly',
+    'panel.openFull': 'Full profile',
+    'panel.clickSlot': 'Pick a time to book a trial at that hour.',
     'panel.noSlots': 'No open slots',
 
     'booking.title': 'Book with',
@@ -151,7 +151,7 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
 
     'panel.title': 'កាលវិភាគប្រចាំសប្តាហ៍',
     'panel.subtitle': 'ជ្រើសរើសគ្រូណាម្នាក់ដើម្បីមើលម៉ោងទំនេរ ៧ ថ្ងៃ (ម៉ោងភ្នំពេញ GMT+7)។',
-    'panel.openFull': 'មើលវីដេអូ និងប្រវត្តិរូបពេញ',
+    'panel.openFull': 'ប្រវត្តិរូបពេញ',
     'panel.clickSlot': 'ចុចលើម៉ោងទំនេរដើម្បីកក់ភ្លាមៗ',
     'panel.noSlots': 'គ្មានម៉ោងទំនេរ',
 
