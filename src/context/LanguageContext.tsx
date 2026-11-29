@@ -57,7 +57,7 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
     'leaderboard.lessonsUnit': 'lessons',
 
     'filters.allFocuses': 'All tutors',
-    'filters.searchPlaceholder': 'Search by name or university',
+    'filters.searchPlaceholder': 'Try "reading", "work" or a name',
     'filters.superTutors': 'Super Tutors',
     'filters.savedTutors': 'Saved',
     'filters.reset': 'Clear filters',
@@ -65,7 +65,7 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
 
     'card.nativeKhmer': 'Native Khmer',
     'card.bookTrial': 'Book trial',
-    'card.preview': 'Preview',
+    'card.preview': 'See times',
     'card.save': 'Save',
     'card.saved': 'Saved',
     'card.perHour': '/ 60-min lesson',
@@ -140,7 +140,7 @@ const DICTIONARY: Record<AppLanguage, Record<string, string>> = {
 
     'card.nativeKhmer': 'ភាសាខ្មែរដើមកំណើត',
     'card.bookTrial': 'កក់សាកល្បង',
-    'card.preview': 'មើលជាមុន',
+    'card.preview': 'មើលម៉ោង',
     'card.save': 'រក្សាទុក',
     'card.saved': 'បានរក្សាទុក',
     'card.perHour': '/ ៦០ នាទី',

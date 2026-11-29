@@ -6,6 +6,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { PreplyNavbar } from './components/PreplyNavbar';
 import { PreplyFilters } from './components/PreplyFilters';
+import { tutorMatches } from './utils/search';
 import { PreplyTutorCard } from './components/PreplyTutorCard';
 import { BookingModal } from './components/BookingModal';
 import { TutorProfileModal } from './components/TutorProfileModal';
@@ -165,26 +166,19 @@ export default function App() {
         if (timeFilter !== 'all') {
           const hasTimeSlot = tutor.availability.some((day) =>
             day.slots.some((slot) => {
-              const hour = parseInt(slot.split(':')[0]);
-              const isPM = slot.includes('PM');
-              if (timeFilter === 'morning') return !isPM || hour === 12;
-              if (timeFilter === 'afternoon') return isPM && hour !== 12 && hour < 5;
-              if (timeFilter === 'evening') return isPM && (hour >= 5 || hour === 12);
+              // "08:00 AM" -> 8, "02:00 PM" -> 14
+              const h12 = parseInt(slot.split(':')[0], 10) % 12;
+              const hour = slot.includes('PM') ? h12 + 12 : h12;
+              if (timeFilter === 'morning') return hour < 12;
+              if (timeFilter === 'afternoon') return hour >= 12 && hour < 17;
+              if (timeFilter === 'evening') return hour >= 17;
               return true;
             })
           );
           if (!hasTimeSlot) return false;
         }
 
-        if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase().trim();
-          const matchName = tutor.name.toLowerCase().includes(q);
-          const matchUni = tutor.university.toLowerCase().includes(q);
-          const matchHeadline = tutor.headline.toLowerCase().includes(q);
-          const matchBio = tutor.bio.toLowerCase().includes(q);
-          const matchFocus = tutor.focusAreas.some((f) => f.toLowerCase().includes(q));
-          if (!matchName && !matchUni && !matchHeadline && !matchBio && !matchFocus) return false;
-        }
+        if (searchQuery.trim() && !tutorMatches(tutor, searchQuery)) return false;
 
         return true;
       })
@@ -466,6 +460,7 @@ export default function App() {
                         tutor={tutor}
                         onBook={(item) => handleOpenBooking(item)}
                         onPreview={handlePreviewTutor}
+                        onOpenProfile={handleOpenProfile}
                         isSelectedForPreview={selectedPreviewTutor?.id === tutor.id}
                         isSaved={savedTutorIds.includes(tutor.id)}
                         onToggleSave={handleToggleSaveTutor}
@@ -484,7 +479,7 @@ export default function App() {
                   </div>
                 </div>
               ) : (
-                <div className="bg-white border border-slate-200 rounded-3xl p-12 text-center space-y-4">
+                <div className="bg-white border border-[#DCE3EE] rounded-[14px] px-6 py-12 text-center space-y-4">
                   {savedOnly ? (
                     <>
                       <div className="w-12 h-12 rounded-full bg-[#F2B23A]/20 text-[#172033] mx-auto flex items-center justify-center">
@@ -505,14 +500,33 @@ export default function App() {
                     </>
                   ) : (
                     <>
-                      <p className="text-slate-600 text-sm">
-                        No tutor matches these filters. Try a wider price or time.
+                      <p className="text-[17px] font-semibold text-[#172033]">
+                        {searchQuery.trim()
+                          ? `No tutor matches "${searchQuery.trim()}"`
+                          : 'No tutor matches these filters'}
                       </p>
+                      <p className="text-[15px] text-[#545B70]">
+                        Try one word, like a topic or a name. Or search for:
+                      </p>
+                      <div className="flex flex-wrap justify-center gap-2">
+                        {['speaking', 'reading', 'work', 'travel'].map((word) => (
+                          <button
+                            key={word}
+                            onClick={() => {
+                              handleResetFilters();
+                              setSearchQuery(word);
+                            }}
+                            className="h-10 px-4 rounded-[10px] border border-[#DCE3EE] bg-white text-[15px] text-[#172033] hover:border-[#2445C8] cursor-pointer"
+                          >
+                            {word}
+                          </button>
+                        ))}
+                      </div>
                       <button
                         onClick={handleResetFilters}
-                        className="px-5 py-2.5 bg-[#2445C8] hover:bg-[#1c37a4] text-white font-bold text-xs rounded-xl shadow-sm transition-colors cursor-pointer"
+                        className="text-[15px] text-[#2445C8] underline underline-offset-4 cursor-pointer"
                       >
-                        Clear filters
+                        Show all tutors
                       </button>
                     </>
                   )}

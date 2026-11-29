@@ -98,7 +98,7 @@ export const WeeklyAvailabilityPanel: React.FC<WeeklyAvailabilityPanelProps> = (
                         onClick={() => onBookSlot(tutor, day, slot)}
                         title={`Book ${day} ${slot}`}
                         aria-label={`Book ${day} ${slot}`}
-                        className="w-full py-1.5 px-1 rounded-md bg-white hover:bg-[#2445C8] text-[#2445C8] hover:text-white border border-[#2445C8]/25 hover:border-[#2445C8] text-xs tabular-nums font-medium tabular-nums transition-colors cursor-pointer text-center truncate"
+                        className="w-full min-h-[36px] px-1 rounded-[8px] bg-white hover:bg-[#2445C8] text-[#2445C8] hover:text-white border border-[#2445C8]/30 hover:border-[#2445C8] text-[13px] font-semibold tabular-nums transition-colors cursor-pointer text-center truncate focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#2445C8]"
                       >
                         {shortSlot}
                       </button>

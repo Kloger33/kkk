@@ -8,6 +8,7 @@ interface PreplyTutorCardProps {
   tutor: Tutor;
   onBook: (tutor: Tutor) => void;
   onPreview: (tutor: Tutor) => void;
+  onOpenProfile?: (tutor: Tutor) => void;
   isSelectedForPreview?: boolean;
   isSaved?: boolean;
   onToggleSave?: (tutor: Tutor) => void;
@@ -17,6 +18,7 @@ export const PreplyTutorCard: React.FC<PreplyTutorCardProps> = ({
   tutor,
   onBook,
   onPreview,
+  onOpenProfile,
   isSelectedForPreview = false,
   isSaved: controlledIsSaved,
   onToggleSave,
@@ -34,9 +36,16 @@ export const PreplyTutorCard: React.FC<PreplyTutorCardProps> = ({
   const isLongBio = bio.length > BIO_LIMIT;
   const shortBio = isLongBio ? bio.slice(0, bio.lastIndexOf(' ', BIO_LIMIT)).replace(/[.,;:!?]+$/, '') + '…' : bio;
 
+  const openProfile = () => (onOpenProfile ? onOpenProfile(tutor) : onPreview(tutor));
+
   return (
     <article
-      className={`bg-white border rounded-[14px] p-5 sm:p-6 transition-colors flex flex-col sm:flex-row gap-4 sm:gap-6 relative ${
+      onClick={(e) => {
+        // Clicking anywhere on the card that is not a button or link opens the profile.
+        if ((e.target as HTMLElement).closest('button, a, input, select')) return;
+        openProfile();
+      }}
+      className={`bg-white border rounded-[14px] p-5 sm:p-6 transition-colors flex flex-col sm:flex-row gap-4 sm:gap-6 relative cursor-pointer ${
         isSelectedForPreview ? 'border-[#2445C8]' : 'border-[#DCE3EE] hover:border-[#9AABD6]'
       }`}
     >
@@ -66,7 +75,13 @@ export const PreplyTutorCard: React.FC<PreplyTutorCardProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <h3 className="text-xl font-bold text-[#172033] truncate">
-                {tutor.name}
+                <button
+                  type="button"
+                  onClick={openProfile}
+                  className="text-left hover:text-[#2445C8] hover:underline underline-offset-4 decoration-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#2445C8] rounded-sm"
+                >
+                  {tutor.name}
+                </button>
               </h3>
 
             </div>

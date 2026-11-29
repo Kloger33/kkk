@@ -106,6 +106,15 @@ export const PreplyFilters: React.FC<PreplyFiltersProps> = ({
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                // Close the phone keyboard and show the results.
+                (e.target as HTMLInputElement).blur();
+                document.getElementById('tutors-grid')?.scrollIntoView({ behavior: 'smooth' });
+              }
+              if (e.key === 'Escape') setSearchQuery('');
+            }}
+            enterKeyHint="search"
             placeholder={t('filters.searchPlaceholder')}
             className="w-full h-10 pl-9 pr-9 bg-white border border-[#DCE3EE] rounded-[10px] text-[14px] text-[#172033] placeholder:text-[#6B7287] focus:outline-hidden focus:ring-2 focus:ring-[#2445C8]/25 focus:border-[#2445C8]"
           />
