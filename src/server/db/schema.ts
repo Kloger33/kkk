@@ -194,8 +194,30 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE tutor_profiles ADD COLUMN IF NOT EXISTS meeting_url TEXT`,
       `ALTER TABLE tutor_profiles ADD COLUMN IF NOT EXISTS teaching_experience TEXT NOT NULL DEFAULT ''`,
       `ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_method_check`,
-      `ALTER TABLE payments ADD CONSTRAINT payments_method_check
-         CHECK (method IN ('pilot_credit', 'ABA', 'KHQR', 'card', 'paypal'))`,
+      // Wrapped so two servers starting at the same moment cannot trip over each other.
+      `DO $$ BEGIN
+         ALTER TABLE payments ADD CONSTRAINT payments_method_check
+           CHECK (method IN ('pilot_credit', 'ABA', 'KHQR', 'card', 'paypal'));
+       EXCEPTION WHEN duplicate_object THEN NULL;
+       END $$`,
+    ],
+  },
+  {
+    version: 3,
+    name: 'one-time setup flags',
+    statements: [
+      // Lets exactly one server claim a one-time job (like loading sample data), even if several start together.
+      `CREATE TABLE IF NOT EXISTS app_flags (
+        key         TEXT PRIMARY KEY,
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+      `INSERT INTO app_flags (key)
+         SELECT 'sample_data' WHERE EXISTS (SELECT 1 FROM users WHERE email = 'alex@expatphnompenh.com')
+         ON CONFLICT DO NOTHING`,
+      // Clean up a doubled welcome credit from two servers loading sample data at once.
+      `DELETE FROM payments p USING payments q
+        WHERE p.reference = 'Welcome credit' AND q.reference = 'Welcome credit'
+          AND p.user_id = q.user_id AND p.kind = 'pilot_credit' AND q.kind = 'pilot_credit' AND p.id > q.id`,
     ],
   },
 ];

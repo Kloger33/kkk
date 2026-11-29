@@ -201,8 +201,9 @@ const DEMO_REVIEWS: [string, string, number, string, number][] = [
 ];
 
 async function seedDemoData() {
-  const has = await queryOne(`SELECT 1 FROM users WHERE email = $1`, [DEMO_LOGINS.learner.email]);
-  if (has) return;
+  // Claim the job: only the server whose insert succeeds loads the sample data.
+  const claimed = await queryOne(`INSERT INTO app_flags (key) VALUES ('sample_data') ON CONFLICT DO NOTHING RETURNING key`);
+  if (!claimed) return;
 
   for (const [code, role, max] of [
     ['PILOT-STU-01', 'STUDENT', 30],
