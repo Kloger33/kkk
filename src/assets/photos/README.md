@@ -14,7 +14,7 @@ The section appears when all three exist:
 | `lesson.jpg`     | A real tutor teaching online: laptop, smiling, natural light    |
 
 ## Tutors (cards, profile, booking)
-Name the file after the tutor's id, e.g. `tutors/tutor-1.jpg`.
+Name the file after the tutor's account number (shown in the admin portal), e.g. `tutors/12.jpg`.
 A friendly head-and-shoulders photo, plain background, face clearly visible.
 Without a photo, the tutor's initials are shown.
 

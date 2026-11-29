@@ -19,6 +19,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { analytics } from '../services/analytics';
 import { nextDateForWeekday, formatShortDate, formatDayAndDate } from '../utils/dates';
 import { TutorAvatarContent } from './ui/TutorAvatar';
+import { createBooking, phnomPenhToIso, Lesson } from '../services/kto';
 
 interface BookingModalProps {
   tutor: Tutor | null;
@@ -53,6 +54,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   >('ABA Pay');
   const [step, setStep] = useState<'select' | 'payment' | 'confirmed'>('select');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [bookingError, setBookingError] = useState<string | null>(null);
+  const [confirmed, setConfirmed] = useState<Lesson | null>(null);
 
   // The tutor's weekly slots, mapped to real upcoming dates and sorted soonest first.
   const days = useMemo(
@@ -79,13 +82,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       setSelectedSlot(availSlots[0] || '10:00 AM');
     }
     setStep('select');
+    setBookingError(null);
+    setConfirmed(null);
   }, [tutor, isOpen, preselectedDay, preselectedSlot]);
 
   if (!isOpen || !tutor) return null;
 
   const price = lessonType === 'Trial Lesson (30 min)' ? tutor.trialPrice : tutor.hourlyRate;
   const currentDay = days[selectedDayIndex] || days[0];
-  const studentBalance = user?.studentProfile?.wallet_balance ?? 10.0;
+  const studentBalance = user?.studentProfile?.wallet_balance ?? 0;
+  const enoughCredit = studentBalance >= price;
 
   const handleProceedToPayment = () => {
     analytics.track('booking_started', {
@@ -98,50 +104,36 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   };
 
   const handleGrantPilotCredit = () => {
-    updateWalletBalance(10);
-    if (showToast) showToast('Granted +$10.00 pilot test credit to your student balance.');
+    updateWalletBalance(10); // saved on the server; the balance updates when it answers
   };
 
-  const handleConfirmBooking = () => {
+  /** Creates the booking on the server. It checks the time is free and pays with pilot credit. */
+  const handleConfirmBooking = async () => {
     setIsProcessing(true);
-    setTimeout(() => {
-      setIsProcessing(false);
-      const newBooking: Booking = {
-        id: `bkg-${Date.now().toString().slice(-4)}`,
+    setBookingError(null);
+    try {
+      const { lesson } = await createBooking({
         tutorId: tutor.id,
-        tutorName: tutor.name,
-        tutorUniversity: tutor.university,
-        lessonType,
-        date: formatDayAndDate(currentDay.date),
-        timeSlot: `${selectedSlot} (${selectedTimezone.split(' ')[0]})`,
-        price,
-        paymentMethod,
-        meetingLink: `https://meet.google.com/kto-${tutor.name.toLowerCase().replace(/\s+/g, '-')}`,
-        status: 'Upcoming',
-      };
-
-      analytics.track('payment_success', {
-        tutorId: tutor.id,
-        bookingId: newBooking.id,
-        lessonType,
-        price,
-        paymentMethod,
+        startsAt: phnomPenhToIso(currentDay.date, selectedSlot),
+        lessonType: lessonType === 'Trial Lesson (30 min)' ? 'trial' : 'standard',
       });
-
-      onBookingConfirmed(newBooking);
+      setConfirmed(lesson);
+      analytics.track('payment_success', { tutorId: tutor.id, bookingId: lesson.id, lessonType, price, paymentMethod: 'pilot_credit' });
+      onBookingConfirmed(lesson as unknown as Booking);
       setStep('confirmed');
-
-      if (onTriggerSurvey) {
-        setTimeout(() => {
-          onTriggerSurvey();
-        }, 1200);
-      }
-    }, 800);
+    } catch (e) {
+      setBookingError((e as Error).message);
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const handleResetAndClose = () => {
+    // Ask for feedback only after the learner has read their confirmation and closed it.
+    const justBooked = step === 'confirmed';
     setStep('select');
     onClose();
+    if (justBooked && onTriggerSurvey) setTimeout(() => onTriggerSurvey(), 400);
   };
 
   return (
@@ -306,196 +298,83 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
           {step === 'payment' && (
             <div className="space-y-5">
-              <div className="bg-[#F3F5F9] border border-slate-200 rounded-xl p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500">Tutor:</span>
-                  <span className="font-bold text-[#172033]">{tutor.name}</span>
-                </div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500">Lesson:</span>
-                  <span className="font-medium text-[#172033]">{lessonType}</span>
-                </div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500">Date & Slot:</span>
-                  <span className="font-mono text-[#172033]">
-                    {currentDay.day}, {selectedSlot}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-sm pt-2 border-t border-slate-200">
-                  <span className="font-bold text-[#172033]">Total Payable:</span>
-                  <span className="text-base font-black font-mono tabular-nums text-[#2445C8]">
-                    ${price}.00 USD
-                  </span>
-                </div>
+              <dl className="rounded-[14px] bg-[#EEF2F7] px-5 py-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[15px]">
+                <dt className="text-[#545B70]">Tutor</dt>
+                <dd className="text-right font-semibold text-[#172033]">{tutor.name}</dd>
+                <dt className="text-[#545B70]">Lesson</dt>
+                <dd className="text-right text-[#172033]">
+                  {lessonType === 'Trial Lesson (30 min)' ? '30-minute trial' : '60-minute lesson'}
+                </dd>
+                <dt className="text-[#545B70]">When</dt>
+                <dd className="text-right text-[#172033]">
+                  {formatDayAndDate(currentDay.date)}, {selectedSlot} (Phnom Penh)
+                </dd>
+                <dt className="text-[#172033] font-semibold pt-2 border-t border-[#DCE3EE]">Price</dt>
+                <dd className="text-right font-bold text-[#172033] pt-2 border-t border-[#DCE3EE] tabular-nums">${price.toFixed(2)}</dd>
+              </dl>
+
+              <div className="text-[15px] leading-relaxed text-[#172033]">
+                <p>
+                  <span className="font-semibold">Paid with pilot credit.</span> This is a pilot, so no real money is charged.
+                  Your credit: <span className="font-semibold tabular-nums">${studentBalance.toFixed(2)}</span>.
+                </p>
+                {!enoughCredit && (
+                  <p className="mt-2">
+                    You need ${(price - studentBalance).toFixed(2)} more.{' '}
+                    <button
+                      type="button"
+                      onClick={handleGrantPilotCredit}
+                      className="font-semibold text-[#2445C8] underline underline-offset-2 cursor-pointer"
+                    >
+                      Add $10 pilot credit
+                    </button>
+                  </p>
+                )}
               </div>
 
-              <div className="p-3 bg-[#F2B23A]/15 border border-[#F2B23A]/40 rounded-2xl flex items-center gap-2.5 text-xs text-[#172033]">
-                <FlaskConical className="w-5 h-5 text-[#172033] shrink-0" />
-                <div>
-                  <div className="font-bold flex items-center gap-1.5">
-                    <span>Pilot Sandbox Test Mode</span>
-                    <span className="text-[10px] bg-[#F2B23A] text-[#172033] px-1.5 py-0.5 rounded uppercase font-mono font-bold">
-                      No Real Money
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-700">
-                    Test checkout only. Simulates ABA Pay, KHQR (Bakong), and Card settlement.
-                  </div>
-                </div>
-              </div>
+              {bookingError && (
+                <p role="alert" className="rounded-[10px] bg-[#FDECEA] px-4 py-3 text-[15px] text-[#8A1C12]">
+                  {bookingError}
+                </p>
+              )}
 
-              <div className="bg-[#2445C8]/6 border border-[#2445C8]/20 rounded-xl p-3 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <Coins className="w-4 h-4 text-[#2445C8] shrink-0" />
-                  <div>
-                    <div className="font-bold text-[#172033]">
-                      Student Pilot Credit: ${studentBalance.toFixed(2)} USD
-                    </div>
-                    <div className="text-[10px] text-slate-600">
-                      Usable for trial or standard lessons
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleGrantPilotCredit}
-                  className="px-2.5 py-1 bg-white hover:bg-slate-50 text-[#2445C8] border border-[#2445C8]/30 rounded-lg font-bold text-[11px] cursor-pointer flex items-center gap-1"
-                >
-                  <Gift className="w-3 h-3 text-[#F2B23A]" />
-                  <span>+ $10 Free Credit</span>
-                </button>
-              </div>
-
-              {/* Payment Methods: Strictly ABA Pay, KHQR, Card */}
-              <div>
-                <label className="block text-xs font-bold text-[#172033] uppercase tracking-wider mb-2">
-                  {t('booking.payMethods')}
-                </label>
-                <div className="space-y-2">
-                  {[
-                    {
-                      id: 'ABA Pay',
-                      label: t('booking.abaPay'),
-                      note: 'Direct ABA Mobile app confirmation · Instant escrow',
-                      icon: Smartphone,
-                    },
-                    {
-                      id: 'KHQR (Bakong)',
-                      label: t('booking.khqr'),
-                      note: 'Scan universal National Bank of Cambodia KHQR',
-                      icon: QrCode,
-                    },
-                    {
-                      id: 'Credit / Debit Card',
-                      label: t('booking.card'),
-                      note: 'Visa / Mastercard international card checkout',
-                      icon: CreditCard,
-                    },
-                  ].map((m) => {
-                    const Icon = m.icon;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => setPaymentMethod(m.id as any)}
-                        className={`w-full p-3 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${
-                          paymentMethod === m.id
-                            ? 'border-[#2445C8] bg-[#2445C8]/6 ring-2 ring-[#2445C8]/15'
-                            : 'border-slate-200 hover:border-slate-300 bg-white'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-lg bg-[#F3F5F9] flex items-center justify-center text-[#2445C8]">
-                            <Icon className="w-4 h-4" />
-                          </div>
-                          <div>
-                            <div className="text-xs font-bold text-[#172033]">{m.label}</div>
-                            <div className="text-[11px] text-slate-500">{m.note}</div>
-                          </div>
-                        </div>
-                        <div
-                          className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                            paymentMethod === m.id
-                              ? 'border-[#2445C8] bg-[#2445C8] text-white'
-                              : 'border-slate-300'
-                          }`}
-                        >
-                          {paymentMethod === m.id && (
-                            <div className="w-1.5 h-1.5 bg-white rounded-full" />
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+              <div className="pt-2 flex items-center justify-between gap-3">
                 <button
                   onClick={() => setStep('select')}
-                  className="text-xs text-slate-600 hover:text-[#172033] font-medium cursor-pointer"
+                  className="h-11 px-3 text-[15px] text-[#545B70] hover:text-[#172033] cursor-pointer"
                 >
-                  Back to schedule
+                  Back
                 </button>
                 <button
                   onClick={handleConfirmBooking}
-                  disabled={isProcessing}
-                  className="py-2.5 px-6 bg-[#2445C8] hover:bg-[#1c37a4] text-white font-bold text-xs rounded-xl shadow transition-all flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+                  disabled={isProcessing || !enoughCredit}
+                  className="h-12 px-6 bg-[#2445C8] hover:bg-[#1C37A3] text-white font-semibold text-base rounded-[10px] transition-colors disabled:opacity-50 cursor-pointer"
                 >
-                  {isProcessing ? (
-                    <span>Clearing Payment...</span>
-                  ) : (
-                    <>
-                      <span>Pay & Confirm ${price}.00</span>
-                      <ShieldCheck className="w-4 h-4" />
-                    </>
-                  )}
+                  {isProcessing ? 'Booking…' : `Book for $${price.toFixed(2)}`}
                 </button>
               </div>
             </div>
           )}
 
           {step === 'confirmed' && (
-            <div className="py-6 text-center space-y-4">
-              <div className="w-16 h-16 bg-[#2445C8]/10 text-[#2445C8] rounded-full flex items-center justify-center mx-auto">
-                <CheckCircle2 className="w-8 h-8" />
-              </div>
-              <h4 className="font-display text-xl font-bold text-[#172033]">
-                Lesson Confirmed with {tutor.name}
-              </h4>
-              <p className="text-xs text-slate-600 max-w-sm mx-auto leading-relaxed">
-                Your <strong>{lessonType}</strong> is booked for{' '}
-                <strong>
-                  {currentDay.day}, {selectedSlot}
-                </strong>
-                . Receipt and meeting link are saved to My Lessons.
+            <div className="py-4 space-y-4">
+              <h4 className="text-2xl font-bold text-[#172033]">You're booked</h4>
+              <p className="text-[16px] leading-relaxed text-[#172033]">
+                {lessonType === 'Trial Lesson (30 min)' ? 'Your 30-minute trial' : 'Your 60-minute lesson'} with {tutor.name} is on{' '}
+                <span className="font-semibold">
+                  {confirmed ? `${confirmed.date}, ${confirmed.timeSlot}` : `${formatDayAndDate(currentDay.date)}, ${selectedSlot}`}
+                </span>
+                .
               </p>
-
-              <div className="p-4 bg-[#F3F5F9] border border-slate-200 rounded-xl text-left text-xs space-y-2 max-w-md mx-auto">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Classroom Link:</span>
-                  <a
-                    href={`https://meet.google.com/kto-${tutor.name.toLowerCase().replace(/\s+/g, '-')}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[#2445C8] font-mono font-semibold hover:underline flex items-center gap-1"
-                  >
-                    <span>meet.google.com/kto-live</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Payment Rail:</span>
-                  <span className="font-mono text-[#172033] font-bold">{paymentMethod}</span>
-                </div>
-              </div>
-
-              <div className="pt-4 flex items-center justify-center gap-3">
+              <p className="text-[15px] text-[#545B70]">
+                {tutor.name.split(' ')[0]} will share the video link before the lesson. You can see, message or cancel it in My lessons.
+              </p>
+              <div className="pt-2">
                 <button
                   onClick={handleResetAndClose}
-                  className="px-6 py-2.5 bg-[#172033] hover:bg-[#1f3157] text-white font-bold text-xs rounded-xl shadow transition-colors cursor-pointer"
+                  className="h-11 px-5 bg-[#172033] hover:bg-[#25304A] text-white font-semibold text-[15px] rounded-[10px] cursor-pointer"
                 >
-                  View In My Lessons
+                  Done
                 </button>
               </div>
             </div>

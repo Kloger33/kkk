@@ -12,7 +12,7 @@ import { TutorProfileModal } from './components/TutorProfileModal';
 import { ChatModal } from './components/ChatModal';
 import { CurriculumModal } from './components/CurriculumModal';
 import { MyLessonsView } from './components/MyLessonsView';
-import { TutorDashboardView } from './components/TutorDashboardView';
+import { TutorHomeView } from './components/tutor/TutorHomeView';
 import { StudentDashboardView } from './components/student/StudentDashboardView';
 import { TutorOnboardingModal } from './components/tutor/TutorOnboardingModal';
 import { AdminPortalView } from './components/admin/AdminPortalView';
@@ -35,17 +35,16 @@ import { PilotConsentNotice } from './components/pilot/PilotConsentNotice';
 import { useAuth } from './context/AuthContext';
 import { useLanguage } from './context/LanguageContext';
 import {
-  MOCK_TUTORS,
-  INITIAL_USER_BOOKINGS,
   INITIAL_MESSAGES,
   Tutor,
   Booking,
   MessageThread,
 } from './data/tutorsData';
 import { Check, Sparkles, Mail, X, Heart } from 'lucide-react';
+import { fetchTutors, fetchStudentLessons, fetchThreads, Lesson } from './services/kto';
 
 export default function App() {
-  const { user, isAuthenticated, activeRole, setActiveRole, toastDetail, showToast, dismissToast } =
+  const { user, isAuthenticated, activeRole, setActiveRole, toastDetail, showToast, dismissToast, refreshUser } =
     useAuth();
   const { t } = useLanguage();
 
@@ -68,9 +67,49 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   // Interactive Data States
-  const [tutors] = useState<Tutor[]>(MOCK_TUTORS);
-  const [bookings, setBookings] = useState<Booking[]>(import.meta.env.DEV ? INITIAL_USER_BOOKINGS : []);
-  const [threads, setThreads] = useState<MessageThread[]>(import.meta.env.DEV ? INITIAL_MESSAGES : []);
+  // Tutors and lessons come from the backend (/api); nothing here is sample data.
+  const [tutors, setTutors] = useState<Tutor[]>([]);
+  const [tutorsState, setTutorsState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [lessonsState, setLessonsState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+
+  const loadTutors = useCallback(async () => {
+    try {
+      const list = await fetchTutors();
+      setTutors(list);
+      setTutorsState('ready');
+    } catch {
+      setTutorsState('error');
+    }
+  }, []);
+
+  const isStudent = Boolean(user?.roles.includes('STUDENT'));
+  const loadLessons = useCallback(async () => {
+    if (!isStudent) {
+      setLessons([]);
+      setLessonsState('idle');
+      return;
+    }
+    setLessonsState((s) => (s === 'ready' ? s : 'loading'));
+    try {
+      const { lessons: list } = await fetchStudentLessons();
+      setLessons(list);
+      setLessonsState('ready');
+    } catch {
+      setLessonsState('error');
+    }
+  }, [isStudent]);
+
+  useEffect(() => {
+    void loadTutors();
+  }, [loadTutors]);
+  useEffect(() => {
+    void loadLessons();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isStudent, user?.id]);
+
+  const upcomingLessons = lessons.filter((l) => l.status === 'Upcoming');
+  const [tutorHomeKey, setTutorHomeKey] = useState(0);
 
   // Pilot Feedback & Survey States
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
@@ -84,9 +123,10 @@ export default function App() {
   const [preselectedSlot, setPreselectedSlot] = useState<string | null>(null);
   const [isBookingOpen, setIsBookingOpen] = useState(false);
 
-  const [selectedPreviewTutorId, setSelectedPreviewTutorId] = useState<string>(
-    MOCK_TUTORS[0]?.id || ''
-  );
+  const [selectedPreviewTutorId, setSelectedPreviewTutorId] = useState<string>('');
+  useEffect(() => {
+    if (!selectedPreviewTutorId && tutors[0]) setSelectedPreviewTutorId(tutors[0].id);
+  }, [tutors, selectedPreviewTutorId]);
   const [isMobilePreviewOpen, setIsMobilePreviewOpen] = useState(false);
 
   const [profileTutor, setProfileTutor] = useState<Tutor | null>(null);
@@ -224,89 +264,15 @@ export default function App() {
       return;
     }
     setChatTutor(tutor);
-    const existing = threads.find((th) => th.tutorId === tutor.id);
-    if (!existing) {
-      const newThread: MessageThread = {
-        id: `thread-${Date.now()}`,
-        tutorId: tutor.id,
-        tutorName: tutor.name,
-        lastMessage: 'Soursdey! How can I help you learn Khmer today?',
-        lastTimestamp: 'Just now',
-        unreadCount: 0,
-        messages: [
-          {
-            id: `m-${Date.now()}`,
-            sender: 'tutor',
-            text: `Soursdey! I am ${tutor.name}. Let me know if you would like to practice market dialogues, transport directions, or conversational fluency!`,
-            timestamp: 'Just now',
-          },
-        ],
-      };
-      setThreads((prev) => [newThread, ...prev]);
-    }
     setIsChatOpen(true);
   };
 
-  const handleBookingConfirmed = (newBooking: Booking) => {
-    setBookings((prev) => [newBooking, ...prev]);
+  // The booking is already saved by the booking window; reload lessons and the credit balance.
+  const handleBookingConfirmed = () => {
+    void loadLessons();
+    void refreshUser();
   };
 
-  const handleCancelBooking = (bookingId: string) => {
-    setBookings((prev) => prev.filter((b) => b.id !== bookingId));
-  };
-
-  const handleSendMessage = (threadId: string, text: string) => {
-    const userMsg = {
-      id: `usr-${Date.now()}`,
-      sender: 'user' as const,
-      text,
-      timestamp: 'Just now',
-    };
-
-    setThreads((prev) =>
-      prev.map((thread) =>
-        thread.id === threadId
-          ? {
-              ...thread,
-              lastMessage: text,
-              lastTimestamp: 'Just now',
-              messages: [...thread.messages, userMsg],
-            }
-          : thread
-      )
-    );
-
-    // Messages are not delivered to tutors yet, so never invent a reply in their name outside local development.
-    if (!import.meta.env.DEV) return;
-
-    setTimeout(() => {
-      const replies = [
-        'Orkun chreun! (Thank you very much). That sounds great! Looking forward to our next practice session.',
-        'Soursdey! Yes, absolutely! I will prepare custom dialogue notes on that topic for our 1-hour slot.',
-        'No problem at all! We will go slowly so you can practice natural native pronunciation without any rush.',
-      ];
-      const randomReply = replies[Math.floor(Math.random() * replies.length)];
-      const tutorMsg = {
-        id: `tut-${Date.now()}`,
-        sender: 'tutor' as const,
-        text: randomReply,
-        timestamp: 'Just now',
-      };
-
-      setThreads((prev) =>
-        prev.map((thread) =>
-          thread.id === threadId
-            ? {
-                ...thread,
-                lastMessage: randomReply,
-                lastTimestamp: 'Just now',
-                messages: [...thread.messages, tutorMsg],
-              }
-            : thread
-        )
-      );
-    }, 800);
-  };
 
   const handleToggleSaveTutor = (tutor: Tutor) => {
     const exists = savedTutorIds.includes(tutor.id);
@@ -358,7 +324,14 @@ export default function App() {
     setSelectedFocus('All Focuses');
   };
 
-  const totalUnread = threads.reduce((acc, thread) => acc + thread.unreadCount, 0);
+  // Unread messages for the header badge, refreshed on login and whenever the chat closes.
+  const [totalUnread, setTotalUnread] = useState(0);
+  useEffect(() => {
+    if (!isAuthenticated || isChatOpen) return;
+    fetchThreads()
+      .then((ts) => setTotalUnread(ts.reduce((n, t) => n + t.unread, 0)))
+      .catch(() => setTotalUnread(0));
+  }, [isAuthenticated, isChatOpen, user?.id]);
 
   const selectedPreviewTutor = useMemo(() => {
     return (
@@ -385,7 +358,7 @@ export default function App() {
         tutorSubTab={tutorSubTab}
         setTutorSubTab={setTutorSubTab}
         unreadCount={totalUnread}
-        upcomingCount={bookings.length}
+        upcomingCount={upcomingLessons.length}
         onOpenPdf={() => setIsPdfOpen(true)}
         onOpenMessages={() => {
           if (!isAuthenticated) {
@@ -461,12 +434,39 @@ export default function App() {
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-4 text-xs text-slate-500 font-medium">
                 <span>
-                  Showing <strong className="text-[#172033] font-mono">{filteredTutors.length}</strong> available Khmer tutors
+                  {tutorsState === 'ready' && tutors.length > 0 && (
+                    <>
+                      Showing <strong className="text-[#172033] font-mono">{filteredTutors.length}</strong> of {tutors.length} tutors
+                    </>
+                  )}
                 </span>
                 <span className="hidden sm:inline">Pilot: payments are simulated, no real charges</span>
               </div>
 
-              {filteredTutors.length > 0 ? (
+              {tutorsState === 'loading' ? (
+                <p className="py-16 text-center text-[16px] text-[#545B70]">Loading tutors…</p>
+              ) : tutorsState === 'error' ? (
+                <div className="py-14 text-center">
+                  <p className="text-[16px] text-[#172033]">Tutors could not be loaded. Check your connection and try again.</p>
+                  <button
+                    onClick={() => {
+                      setTutorsState('loading');
+                      void loadTutors();
+                    }}
+                    className="mt-4 h-11 px-5 rounded-[10px] bg-[#2445C8] text-white text-[15px] font-semibold cursor-pointer"
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : tutors.length === 0 ? (
+                <div className="py-14 max-w-[52ch] mx-auto text-center">
+                  <p className="text-xl font-semibold text-[#172033]">Our first tutors are joining now</p>
+                  <p className="mt-2 text-[16px] text-[#545B70]">
+                    We are checking their student IDs. Please come back in a few days, or email support@khmertutors.com
+                    and we will tell you when lessons open.
+                  </p>
+                </div>
+              ) : filteredTutors.length > 0 ? (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                   <div className="lg:col-span-8 space-y-4">
                     {filteredTutors.map((tutor) => (
@@ -553,13 +553,23 @@ export default function App() {
 
         {activeView === 'lessons' && (
           <MyLessonsView
-            bookings={bookings}
+            lessons={lessons}
+            state={lessonsState}
+            isLoggedIn={isAuthenticated}
+            onReload={() => {
+              void loadLessons();
+              void refreshUser();
+              void loadTutors();
+            }}
             onMessageTutor={(tutorId) => {
-              const tutor = tutors.find((item) => item.id === tutorId) || tutors[0];
-              handleOpenChat(tutor);
+              const tutor = tutors.find((item) => item.id === tutorId);
+              if (tutor) handleOpenChat(tutor);
             }}
             onBrowseTutors={() => setActiveView('browse')}
-            onCancelBooking={handleCancelBooking}
+            onLogIn={() => {
+              setAuthModalTab('login');
+              setIsAuthModalOpen(true);
+            }}
           />
         )}
 
@@ -585,15 +595,10 @@ export default function App() {
 
         {activeView === 'tutor-dashboard' && (
           user && user.roles.includes('TUTOR') ? (
-            <TutorDashboardView
-              activeSubTab={tutorSubTab}
-              onSubTabChange={(tab) => setTutorSubTab(tab)}
-              onBackToLearner={() => {
-                setActiveRole('STUDENT');
-                setActiveView('browse');
-              }}
+            <TutorHomeView
+              key={tutorHomeKey}
+              onEditApplication={() => setIsTutorOnboardingOpen(true)}
               onOpenMessages={() => setIsChatOpen(true)}
-              onViewPublicProfile={() => setActiveView('browse')}
             />
           ) : (
             <ForbiddenView
@@ -677,6 +682,7 @@ export default function App() {
         onComplete={() => {
           setIsTutorOnboardingOpen(false);
           setActiveView('tutor-dashboard');
+          setTutorHomeKey((k) => k + 1); // reload the tutor page with the new status and hours
         }}
       />
 
@@ -704,11 +710,11 @@ export default function App() {
 
       <ChatModal
         isOpen={isChatOpen}
-        onClose={() => setIsChatOpen(false)}
-        threads={threads}
-        activeTutor={chatTutor}
-        onSendMessage={handleSendMessage}
-        onBook={handleOpenBooking}
+        onClose={() => {
+          setIsChatOpen(false);
+          setChatTutor(null);
+        }}
+        startWith={chatTutor ? { id: Number(chatTutor.id), name: chatTutor.name } : null}
       />
 
       <PdfViewerModal isOpen={isPdfOpen} onClose={() => setIsPdfOpen(false)} />

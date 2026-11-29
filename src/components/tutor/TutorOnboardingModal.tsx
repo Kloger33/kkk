@@ -16,6 +16,16 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { apiFetch } from '../../services/api';
+import { saveAvailability } from '../../services/kto';
+
+/** Opening-hour blocks a tutor can pick (Phnom Penh time). weekday: 0 = Sunday. */
+const HOUR_BLOCKS = [
+  { id: 'weekday-morning', label: 'Weekday mornings, 8am to 12pm', days: [1, 2, 3, 4, 5], start: '08:00', end: '12:00' },
+  { id: 'weekday-afternoon', label: 'Weekday afternoons, 1pm to 5pm', days: [1, 2, 3, 4, 5], start: '13:00', end: '17:00' },
+  { id: 'weekday-evening', label: 'Weekday evenings, 6pm to 9pm', days: [1, 2, 3, 4, 5], start: '18:00', end: '21:00' },
+  { id: 'sat', label: 'Saturday, 8am to 6pm', days: [6], start: '08:00', end: '18:00' },
+  { id: 'sun', label: 'Sunday afternoon, 1pm to 5pm', days: [0], start: '13:00', end: '17:00' },
+];
 
 interface TutorOnboardingModalProps {
   isOpen: boolean;
@@ -37,6 +47,8 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
   const [major, setMajor] = useState('Khmer Literature & Linguistics');
   const [year, setYear] = useState('Year 3');
   const [focusAreas, setFocusAreas] = useState<string[]>(['Conversational', 'Travel Khmer']);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [hourBlocks, setHourBlocks] = useState<string[]>(['weekday-evening', 'sat']);
   const [bio, setBio] = useState('Soursdey! I am excited to help expats and travelers master everyday conversational Khmer with clear tones and practical street dialogues.');
   const [trialPrice, setTrialPrice] = useState(3.0);
   const [hourlyPrice, setHourlyPrice] = useState(8.0);
@@ -66,8 +78,9 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
 
   const handleSubmitApplication = async () => {
     setIsSubmitting(true);
+    setSubmitError(null);
     try {
-      await apiFetch('/api/tutor/onboarding', {
+      const res = await apiFetch('/api/tutor/onboarding', {
         method: 'POST',
         body: JSON.stringify({
           university,
@@ -77,16 +90,24 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
           focus_tags: JSON.stringify(focusAreas),
           trial_price: trialPrice,
           hourly_price: hourlyPrice,
-          payout_account: 'ABA Bank: Account Pending Verification',
         }),
       });
-    } catch {
-      // Robust local state fallback
-    }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === false) throw new Error(data.error || 'Your application could not be sent.');
 
-    setIsSubmitting(false);
-    showToast('Application submitted! Your tutor profile is now pending Admin approval.');
-    onComplete();
+      // Save the chosen opening hours as real availability.
+      const slots = HOUR_BLOCKS.filter((b) => hourBlocks.includes(b.id)).flatMap((b) =>
+        b.days.map((weekday) => ({ weekday, start_time: b.start, end_time: b.end }))
+      );
+      await saveAvailability(slots);
+
+      showToast('Application sent. We will review your student ID and email you.');
+      onComplete();
+    } catch (e) {
+      setSubmitError((e as Error).message || 'Could not reach the server. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const stepTitles = [
@@ -319,56 +340,57 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
           </div>
         )}
 
-        {/* STEP 6: Availability Hours */}
+        {/* STEP 6: Opening hours (Phnom Penh time), saved to the tutor's real availability */}
         {step === 6 && (
-          <div className="space-y-3">
-            <label className="block text-xs font-bold text-slate-700">
-              Weekly Availability Window
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
-              {['Weekday Mornings (8am-12pm)', 'Weekday Afternoons (1pm-5pm)', 'Weekday Evenings (6pm-9pm)', 'Saturday All Day', 'Sunday Afternoons'].map((slot, idx) => (
-                <div key={idx} className="p-2.5 rounded-[10px] border border-[#2445C8] bg-[#2445C8]/5/50 text-[#2445C8] font-bold flex items-center justify-between">
-                  <span>{slot}</span>
-                  <Check className="w-3.5 h-3.5 text-[#2445C8]" />
-                </div>
-              ))}
+          <fieldset className="space-y-3">
+            <legend className="text-[15px] text-[#545B70]">
+              Choose when learners can book you. Times are Phnom Penh time. You can change them later.
+            </legend>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {HOUR_BLOCKS.map((b) => {
+                const on = hourBlocks.includes(b.id);
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={on}
+                    onClick={() => setHourBlocks((prev) => (on ? prev.filter((x) => x !== b.id) : [...prev, b.id]))}
+                    className={`min-h-[48px] px-4 py-2.5 rounded-[10px] border text-left text-[15px] transition-colors cursor-pointer ${
+                      on ? 'border-[#2445C8] bg-[#2445C8]/5 text-[#172033] font-semibold' : 'border-[#C7D0E0] text-[#172033] hover:border-[#9AABD6]'
+                    }`}
+                  >
+                    {b.label}
+                  </button>
+                );
+              })}
             </div>
+            {hourBlocks.length === 0 && <p className="text-sm text-[#B42318]">Choose at least one time so learners can book you.</p>}
+          </fieldset>
+        )}
+
+        {/* STEP 7: Student ID. Upload isn't built yet, so the form says exactly what to do instead. */}
+        {step === 7 && (
+          <div className="space-y-3 text-[15px] leading-relaxed text-[#172033]">
+            <p>
+              We check every tutor's student ID before learners can book them. After you send this application, please
+              email a clear photo of your current student ID card to{' '}
+              <a href="mailto:support@khmertutors.com" className="text-[#2445C8] underline">
+                support@khmertutors.com
+              </a>{' '}
+              from the email address you signed up with.
+            </p>
+            <p className="text-[#545B70]">
+              We will also have a short call with you, in Khmer and English. We only use your ID to check you are a student,
+              and we never show it to learners.
+            </p>
           </div>
         )}
 
-        {/* STEP 7: Student ID Verification */}
-        {step === 7 && (
-          <div className="space-y-4">
-            <div className="p-4 rounded-[14px] bg-amber-50/80 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
-              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <div>
-                <strong>Final Step: University ID Proof.</strong> Upload a photo of your valid student ID card or enrollment letter. Our Admin team manually validates every card before activating your profile.
-              </div>
-            </div>
-
-            <div 
-              onClick={() => setStudentIdUploaded(true)}
-              className={`border-2 border-dashed rounded-[14px] p-6 text-center cursor-pointer transition-colors ${
-                studentIdUploaded 
-                  ? 'border-emerald-500 bg-emerald-50/40 text-emerald-900' 
-                  : 'border-slate-300 hover:border-[#2445C8] bg-slate-50 text-slate-700'
-              }`}
-            >
-              {studentIdUploaded ? (
-                <div>
-                  <FileCheck className="w-8 h-8 text-emerald-600 mx-auto mb-2" />
-                  <div className="font-bold text-sm">Student_ID_RUPP_KeoSreynoch.jpg (Uploaded)</div>
-                  <div className="text-[13px] text-emerald-700 mt-0.5">Click to replace file</div>
-                </div>
-              ) : (
-                <div>
-                  <Upload className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                  <div className="font-bold text-sm">Click to upload Student ID Card</div>
-                  <div className="text-[13px] text-slate-400 mt-0.5">PNG, JPG, or PDF up to 10MB</div>
-                </div>
-              )}
-            </div>
-          </div>
+        {submitError && (
+          <p role="alert" className="rounded-[10px] bg-[#FDECEA] px-4 py-3 text-[15px] text-[#8A1C12]">
+            {submitError}
+          </p>
         )}
 
         {/* Footer Actions */}
@@ -376,9 +398,8 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
           {step > 1 ? (
             <button
               onClick={handleBack}
-              className="px-4 py-2 rounded-[10px] text-xs font-bold text-slate-600 hover:bg-slate-100 flex items-center gap-1.5 transition-colors"
+              className="h-11 px-3 rounded-[10px] text-[15px] text-[#545B70] hover:text-[#172033] cursor-pointer"
             >
-              <ArrowLeft className="w-4 h-4" />
               <span>Back</span>
             </button>
           ) : (
@@ -387,10 +408,10 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
 
           <button
             onClick={handleNext}
-            disabled={isSubmitting}
-            className="px-6 py-2.5 rounded-[10px] bg-[#2445C8] hover:bg-[#2445C8] text-white font-bold text-xs flex items-center gap-2 shadow-sm transition-all hover:scale-[1.02]"
+            disabled={isSubmitting || (step === 6 && hourBlocks.length === 0)}
+            className="h-11 px-6 rounded-[10px] bg-[#2445C8] hover:bg-[#1C37A3] text-white font-semibold text-[15px] disabled:opacity-50 cursor-pointer"
           >
-            <span>{step === totalSteps ? 'Submit for Admin Approval' : 'Continue'}</span>
+            <span>{step === totalSteps ? (isSubmitting ? 'Sending…' : 'Send application') : 'Continue'}</span>
           </button>
         </div>
 

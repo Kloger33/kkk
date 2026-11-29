@@ -203,7 +203,36 @@ apiRouter.get(
         ORDER BY ts.lessons_completed DESC NULLS LAST, u.name`,
       params
     );
-    res.json({ success: true, tutors: rows.map((r) => ({ id: r.id, name: r.name, avatar: r.avatar_url, ...tutorDto(r) })) });
+    // Opening hours and recent reviews for all listed tutors, in two queries.
+    const ids = rows.map((r) => r.id);
+    const slots = ids.length
+      ? await query<any>(
+          `SELECT tutor_id, weekday, to_char(start_time, 'HH24:MI') AS start_time, to_char(end_time, 'HH24:MI') AS end_time
+             FROM availability_slots WHERE tutor_id = ANY($1::int[]) ORDER BY weekday, start_time`,
+          [ids]
+        )
+      : [];
+    const reviews = ids.length
+      ? await query<any>(
+          `SELECT * FROM (
+             SELECT b.tutor_id, r.id, r.rating, r.comment, r.created_at, su.name AS student_name,
+                    ROW_NUMBER() OVER (PARTITION BY b.tutor_id ORDER BY r.created_at DESC) AS n
+               FROM reviews r JOIN bookings b ON b.id = r.booking_id JOIN users su ON su.id = b.student_id
+              WHERE b.tutor_id = ANY($1::int[]) AND NOT r.hidden) x WHERE n <= 5`,
+          [ids]
+        )
+      : [];
+    res.json({
+      success: true,
+      tutors: rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        avatar: r.avatar_url,
+        ...tutorDto(r),
+        availability: slots.filter((s) => s.tutor_id === r.id).map(({ weekday, start_time, end_time }) => ({ weekday, start_time, end_time })),
+        reviews: reviews.filter((v) => v.tutor_id === r.id).map(({ id, rating, comment, created_at, student_name }) => ({ id, rating, comment, created_at, student_name })),
+      })),
+    });
   })
 );
 

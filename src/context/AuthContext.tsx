@@ -63,6 +63,8 @@ interface AuthContextType {
   logout: () => void;
   switchDemoUser: (userType: 'admin' | 'tutor-approved' | 'tutor-pending' | 'student' | 'dual' | 'logged-out') => void;
   updateWalletBalance: (delta: number) => void;
+  /** Re-load the account (roles, profiles, credit balance) from the server. */
+  refreshUser: () => Promise<void>;
   updateTutorApproval: (userId: number, status: 'approved' | 'rejected') => void;
   toast: string | null;
   toastDetail: ToastPayload | null;
@@ -428,16 +430,40 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const setBalance = (balance: number) =>
+    setUser((prev) =>
+      prev && prev.studentProfile ? { ...prev, studentProfile: { ...prev.studentProfile, wallet_balance: balance } } : prev
+    );
+
+  /** Adding credit is saved on the server (pilot credit); the shown balance comes from its answer. */
   const updateWalletBalance = (delta: number) => {
     if (!user || !user.studentProfile) return;
-    const newBal = +(user.studentProfile.wallet_balance + delta).toFixed(2);
-    setUser({
-      ...user,
-      studentProfile: {
-        ...user.studentProfile,
-        wallet_balance: newBal,
-      },
-    });
+    if (delta > 0 && token && !token.startsWith('demo-token-')) {
+      fetch('/api/student/wallet/topup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ amount: delta }),
+      })
+        .then((r) => r.json())
+        .then((data) => {
+          if (data.success) setBalance(data.wallet_balance);
+          else showToast(data.error || 'Could not add credit.');
+        })
+        .catch(() => showToast('Could not reach the server. Credit was not added.'));
+      return;
+    }
+    setBalance(+(user.studentProfile.wallet_balance + delta).toFixed(2));
+  };
+
+  const refreshUser = async () => {
+    if (!token || token.startsWith('demo-token-')) return;
+    try {
+      const res = await fetch('/api/auth/me', { headers: { Authorization: `Bearer ${token}` } });
+      const data = await res.json();
+      if (data.success && data.user) setUser(data.user);
+    } catch {
+      /* keep what we have */
+    }
   };
 
   const updateTutorApproval = (userId: number, status: 'approved' | 'rejected') => {
@@ -465,6 +491,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         logout,
         switchDemoUser,
         updateWalletBalance,
+        refreshUser,
         updateTutorApproval,
         toast: toastDetail?.message ?? null,
         toastDetail,

@@ -121,9 +121,9 @@ async function seedDemoData() {
   await createUser({ email: 'admin@khmertutors.com', password: 'AdminPass123!', name: 'Demo admin', roles: ['ADMIN'] });
 
   const tutors = [
-    { email: 'bopha.seng@rupp.edu.kh', name: 'Bopha Seng', uni: 'Royal University of Phnom Penh (RUPP)', major: 'Khmer Literature', year: 'Year 3', trial: 400, hour: 800, tags: ['Conversational', 'Beginners'], status: 'approved' },
-    { email: 'sokha.rith@itc.edu.kh', name: 'Sokha Rith', uni: 'Institute of Technology of Cambodia (ITC)', major: 'Civil Engineering', year: 'Year 4', trial: 300, hour: 900, tags: ['Business', 'Reading'], status: 'approved' },
-    { email: 'visal.rath@num.edu.kh', name: 'Visal Rath', uni: 'National University of Management (NUM)', major: 'Business Management', year: 'Year 2', trial: 350, hour: 850, tags: ['Travel'], status: 'pending' },
+    { email: 'bopha.seng@rupp.edu.kh', name: 'Bopha Seng', uni: 'Royal University of Phnom Penh (RUPP)', major: 'Khmer Literature', year: 'Year 3', trial: 400, hour: 800, tags: ['Conversational', 'Travel Khmer'], status: 'approved' },
+    { email: 'sokha.rith@itc.edu.kh', name: 'Sokha Rith', uni: 'Institute of Technology of Cambodia (ITC)', major: 'Civil Engineering', year: 'Year 4', trial: 300, hour: 900, tags: ['Business Khmer', 'Script & Reading'], status: 'approved' },
+    { email: 'visal.rath@num.edu.kh', name: 'Visal Rath', uni: 'National University of Management (NUM)', major: 'Business Management', year: 'Year 2', trial: 350, hour: 850, tags: ['Travel Khmer'], status: 'pending' },
   ];
   const tutorIds: number[] = [];
   for (const t of tutors) {

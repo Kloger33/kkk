@@ -71,10 +71,14 @@ export const PreplyTutorCard: React.FC<PreplyTutorCardProps> = ({
 
             {/* Rating + Price summary on mobile */}
             <div className="flex items-center gap-3 sm:hidden">
-              <div className="flex items-center gap-1 text-xs font-mono font-bold text-[#172033]">
-                <Star className="w-3.5 h-3.5 text-[#F2B23A] fill-[#F2B23A]" />
-                <span>{tutor.rating.toFixed(1)}</span>
-              </div>
+              {tutor.reviewsCount > 0 ? (
+                <div className="flex items-center gap-1 text-[13px] font-semibold text-[#172033]">
+                  <Star className="w-3.5 h-3.5 text-[#F2B23A] fill-[#F2B23A]" />
+                  <span>{tutor.rating.toFixed(1)}</span>
+                </div>
+              ) : (
+                <span className="text-[13px] text-[#545B70]">New tutor</span>
+              )}
               <div className="text-sm font-mono font-bold text-[#172033]">
                 ${tutor.hourlyRate}/hr
               </div>
@@ -116,15 +120,20 @@ export const PreplyTutorCard: React.FC<PreplyTutorCardProps> = ({
       {/* RIGHT: Rate, Rating & Strictly 3 Actions (Book trial, Preview, Save) */}
       <div className="sm:w-52 border-t sm:border-t-0 sm:border-l border-[#E6EBF3] pt-4 sm:pt-0 sm:pl-6 flex flex-col justify-between shrink-0 gap-3">
         <div className="hidden sm:block space-y-1.5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1 text-[#172033]">
-              <Star className="w-4 h-4 text-[#F2B23A] fill-[#F2B23A]" />
-              <span className="font-semibold text-[15px] tabular-nums">
-                {tutor.rating.toFixed(1)}
+          {/* Ratings only appear once real learners have reviewed a lesson. */}
+          {tutor.reviewsCount > 0 ? (
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1 text-[#172033]">
+                <Star className="w-4 h-4 text-[#F2B23A] fill-[#F2B23A]" />
+                <span className="font-semibold text-[15px] tabular-nums">{tutor.rating.toFixed(1)}</span>
+              </div>
+              <span className="text-[13px] text-[#545B70]">
+                {tutor.reviewsCount} {tutor.reviewsCount === 1 ? 'review' : 'reviews'}
               </span>
             </div>
-            <span className="text-[13px] text-[#545B70]">{tutor.reviewsCount} reviews</span>
-          </div>
+          ) : (
+            <span className="text-[13px] text-[#545B70]">New tutor, no reviews yet</span>
+          )}
 
           <div className="pt-1">
             <div className="flex items-baseline gap-1">

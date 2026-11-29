@@ -30,7 +30,8 @@ import {
   TranslationNamespace,
   useLanguage,
 } from '../../context/LanguageContext';
-import { MOCK_TUTORS } from '../../data/tutorsData';
+import type { Tutor } from '../../data/tutorsData';
+import { fetchTutors } from '../../services/kto';
 import { AdminPilotDashboard } from './AdminPilotDashboard';
 import { apiFetch } from '../../services/api';
 
@@ -82,44 +83,7 @@ export const AdminPortalView: React.FC = () => {
   >('tutors');
 
   // Pending Tutors State with Student ID & Voice Note data
-  const [pendingTutors, setPendingTutors] = useState<PendingTutor[]>([
-    {
-      id: 4,
-      name: 'Visal Rath',
-      email: 'visal.pending@khmertutors.com',
-      phone: '+855 85 999 333',
-      university: 'National University of Management (NUM)',
-      major: 'Business Management & Hospitality',
-      year: 'Year 2',
-      studentIdCode: 'NUM-2025-04182',
-      bio: 'Eager to help beginner expats and tourists with conversational Khmer, market dialogues, and basic polite phrases.',
-      trial_price: 3.5,
-      hourly_price: 8.5,
-      voiceNoteDuration: '0:28',
-      voiceTranscript:
-        '“ជំរាបសួរ! My name is Visal from NUM. I teach relaxed everyday Khmer for expats living in Phnom Penh.”',
-      approval_status: 'pending',
-      created_at: '2026-11-06 14:20',
-    },
-    {
-      id: 5,
-      name: 'Maly Chhim',
-      email: 'maly.rupp@khmertutors.com',
-      phone: '+855 92 441 208',
-      university: 'Royal University of Phnom Penh (RUPP)',
-      major: 'Khmer Literature & English',
-      year: 'Year 3',
-      studentIdCode: 'RUPP-2024-11904',
-      bio: 'Focused on clear pronunciation, polite registers, and reading basic Khmer street signs.',
-      trial_price: 3.0,
-      hourly_price: 7.5,
-      voiceNoteDuration: '0:34',
-      voiceTranscript:
-        '“សួស្តី! I am Maly at RUPP. Let us practice ordering coffee and polite Khmer greetings together.”',
-      approval_status: 'pending',
-      created_at: '2026-11-06 16:05',
-    },
-  ]);
+  const [pendingTutors, setPendingTutors] = useState<PendingTutor[]>([]);
 
   // Voice Note Player State
   const [playingTutorId, setPlayingTutorId] = useState<number | null>(null);
@@ -138,110 +102,80 @@ export const AdminPortalView: React.FC = () => {
   // Users List State
   const [userSearch, setUserSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
-  const [usersList, setUsersList] = useState<UserRow[]>([
-    {
-      id: 1,
-      name: 'Dara Sovann (Admin)',
-      email: 'admin@khmertutors.com',
-      roles: 'ADMIN',
-      status: 'active',
-      created_at: '2026-10-01',
-    },
-    {
-      id: 2,
-      name: 'Sreynoch Keo',
-      email: 'sreynoch@khmertutors.com',
-      roles: 'TUTOR',
-      status: 'active',
-      created_at: '2026-10-05',
-    },
-    {
-      id: 3,
-      name: 'Chamroeun Thearith',
-      email: 'chamroeun@khmertutors.com',
-      roles: 'TUTOR',
-      status: 'active',
-      created_at: '2026-10-12',
-    },
-    {
-      id: 4,
-      name: 'Visal Rath',
-      email: 'visal.pending@khmertutors.com',
-      roles: 'TUTOR',
-      status: 'active',
-      created_at: '2026-11-06',
-    },
-    {
-      id: 5,
-      name: 'Alex Morgan',
-      email: 'alex@expatphnompenh.com',
-      roles: 'STUDENT',
-      status: 'active',
-      created_at: '2026-10-15',
-    },
-    {
-      id: 6,
-      name: 'Sarah Jenkins',
-      email: 'sarah.ngo@phnompenh.org',
-      roles: 'STUDENT',
-      status: 'active',
-      created_at: '2026-10-20',
-    },
-  ]);
+  const [usersList, setUsersList] = useState<UserRow[]>([]);
 
   // Payouts strictly ABA / Wing
-  const [payouts, setPayouts] = useState<PayoutRow[]>([
-    {
-      id: 1,
-      tutor_id: 2,
-      tutor_name: 'Sreynoch Keo',
-      amount: 120.0,
-      method: 'ABA Bank',
-      account_details: '001 556 990 (Sreynoch Keo)',
-      status: 'pending',
-      requested_at: '2026-11-06 09:30',
-    },
-    {
-      id: 2,
-      tutor_id: 3,
-      tutor_name: 'Chamroeun Thearith',
-      amount: 85.0,
-      method: 'Wing Money',
-      account_details: '012 884 310 (Wing Wallet)',
-      status: 'paid',
-      requested_at: '2026-11-04 11:15',
-    },
-  ]);
+  const [payouts, setPayouts] = useState<PayoutRow[]>([]);
 
   const [rejectingTutorId, setRejectingTutorId] = useState<number | null>(null);
   const [rejectReason, setRejectReason] = useState(
     'University student ID card is unreadable or expired. Please upload a clear student card photo.'
   );
 
+  // Everything on this page comes from the backend.
+  const [realTutors, setRealTutors] = useState<Tutor[]>([]);
+  const loadAdminData = async () => {
+    const get = async (url: string) => {
+      const res = await apiFetch(url);
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || body.success === false) throw new Error(body.error || `Could not load ${url}`);
+      return body;
+    };
+    try {
+      const [pending, users, pays] = await Promise.all([
+        get('/api/admin/tutors/pending'),
+        get('/api/admin/users'),
+        get('/api/admin/payouts'),
+      ]);
+      setPendingTutors(
+        pending.tutors.map((t: any) => ({
+          id: t.id,
+          name: t.name,
+          email: t.email,
+          phone: '',
+          university: t.university,
+          major: t.major,
+          year: t.year,
+          studentIdCode: '',
+          bio: t.bio,
+          trial_price: t.trial_price,
+          hourly_price: t.hourly_price,
+          voiceNoteDuration: '',
+          voiceTranscript: '',
+          approval_status: t.approval_status,
+          created_at: new Date(t.created_at).toLocaleDateString(),
+        }))
+      );
+      setUsersList(
+        users.users.map((u: any) => ({
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          roles: (u.roles as string[]).join(', '),
+          status: u.status,
+          created_at: new Date(u.created_at).toLocaleDateString(),
+        }))
+      );
+      setPayouts(
+        pays.payouts.map((p: any) => ({
+          id: p.id,
+          tutor_id: p.tutor_id,
+          tutor_name: p.tutor_name,
+          amount: p.amount,
+          method: p.method === 'Wing' ? 'Wing Money' : 'ABA Bank',
+          account_details: p.account,
+          status: p.status === 'requested' ? 'pending' : p.status,
+          requested_at: new Date(p.created_at).toLocaleDateString(),
+        }))
+      );
+      setRealTutors(await fetchTutors());
+    } catch (e) {
+      showToast((e as Error).message);
+    }
+  };
   useEffect(() => {
-    apiFetch('/api/admin/tutors/pending')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.tutors && data.tutors.length > 0) {
-          setPendingTutors((prev) => {
-            const existingIds = new Set(prev.map((p) => p.id));
-            const merged = [...prev];
-            for (const item of data.tutors) {
-              if (!existingIds.has(item.id)) {
-                merged.push({
-                  ...item,
-                  studentIdCode: item.studentIdCode || `UNI-2026-0${item.id}8`,
-                  voiceNoteDuration: item.voiceNoteDuration || '0:30',
-                  voiceTranscript:
-                    item.voiceTranscript || '“Soursdey! Ready to teach 1-on-1 conversational Khmer.”',
-                });
-              }
-            }
-            return merged;
-          });
-        }
-      })
-      .catch(() => {});
+    void loadAdminData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -290,49 +224,57 @@ export const AdminPortalView: React.FC = () => {
     }, 350);
   };
 
+  const post = async (url: string, body: object) => {
+    const res = await apiFetch(url, { method: 'POST', body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.success === false) throw new Error(data.error || 'The change could not be saved.');
+  };
+
   const handleApproveTutor = async (tutorId: number) => {
     try {
-      await apiFetch(`/api/admin/tutors/${tutorId}/approval`, {
-        method: 'POST',
-        body: JSON.stringify({ action: 'approve' }),
-      });
-    } catch {}
-
-    setPendingTutors((prev) => prev.filter((t) => t.id !== tutorId));
-    updateTutorApproval(tutorId, 'approved');
-    showToast('Tutor approved and activated on the marketplace.');
+      await post(`/api/admin/tutors/${tutorId}/approval`, { action: 'approve' });
+      setPendingTutors((prev) => prev.filter((t) => t.id !== tutorId));
+      updateTutorApproval(tutorId, 'approved');
+      showToast('Tutor approved. Learners can now book them.');
+      void loadAdminData();
+    } catch (e) {
+      showToast((e as Error).message);
+    }
   };
 
   const handleRejectTutor = async (tutorId: number) => {
     try {
-      await apiFetch(`/api/admin/tutors/${tutorId}/approval`, {
-        method: 'POST',
-        body: JSON.stringify({ action: 'reject', reason: rejectReason }),
-      });
-    } catch {}
-
-    setPendingTutors((prev) => prev.filter((t) => t.id !== tutorId));
-    updateTutorApproval(tutorId, 'rejected');
-    setRejectingTutorId(null);
-    showToast('Tutor application rejected with feedback.');
+      await post(`/api/admin/tutors/${tutorId}/approval`, { action: 'reject', reason: rejectReason });
+      setPendingTutors((prev) => prev.filter((t) => t.id !== tutorId));
+      updateTutorApproval(tutorId, 'rejected');
+      setRejectingTutorId(null);
+      showToast('Application sent back with your note.');
+    } catch (e) {
+      showToast((e as Error).message);
+    }
   };
 
-  const handleApprovePayout = (payoutId: number) => {
-    setPayouts((prev) => prev.map((p) => (p.id === payoutId ? { ...p, status: 'paid' } : p)));
-    showToast('Payout marked as PAID via ABA / Wing.');
+  const handleApprovePayout = async (payoutId: number) => {
+    try {
+      await post(`/api/admin/payouts/${payoutId}/status`, { status: 'paid' });
+      setPayouts((prev) => prev.map((p) => (p.id === payoutId ? { ...p, status: 'paid' } : p)));
+      showToast('Payout marked as paid.');
+    } catch (e) {
+      showToast((e as Error).message);
+    }
   };
 
-  const handleToggleUserStatus = (userId: number) => {
-    setUsersList((prev) =>
-      prev.map((u) => {
-        if (u.id === userId) {
-          const newStatus = u.status === 'active' ? 'suspended' : 'active';
-          showToast(`User ${u.name} status updated to ${newStatus}`);
-          return { ...u, status: newStatus };
-        }
-        return u;
-      })
-    );
+  const handleToggleUserStatus = async (userId: number) => {
+    const u = usersList.find((x) => x.id === userId);
+    if (!u) return;
+    const next = u.status === 'active' ? 'suspended' : 'active';
+    try {
+      await post(`/api/admin/users/${userId}/status`, { status: next });
+      setUsersList((prev) => prev.map((x) => (x.id === userId ? { ...x, status: next } : x)));
+      showToast(`${u.name} is now ${next}.`);
+    } catch (e) {
+      showToast((e as Error).message);
+    }
   };
 
   const handleToggleSampleReviewed = (nsId: string, key: string) => {
@@ -354,7 +296,7 @@ export const AdminPortalView: React.FC = () => {
   };
 
   const rankedTutors = useMemo(() => {
-    return [...MOCK_TUTORS].sort((a, b) => {
+    return [...realTutors].sort((a, b) => {
       if (leaderboardMetric === 'rating') {
         return b.rating - a.rating || b.reviewsCount - a.reviewsCount;
       }
@@ -586,80 +528,17 @@ export const AdminPortalView: React.FC = () => {
                         {tutor.bio}
                       </div>
 
-                      {/* Two Verification Artifacts: Student ID + Voice Note */}
-                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                        {/* Artifact A: University Student ID Card */}
-                        <div className="p-4 rounded-xl bg-[#F3F5F9] border border-slate-200 space-y-2.5">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2 text-xs font-bold text-[#172033]">
-                              <BadgeCheck className="w-4 h-4 text-[#2445C8]" />
-                              <span>University Student ID</span>
-                            </div>
-                            <span className="text-[10px] font-mono font-bold text-[#2445C8] bg-white px-2 py-0.5 rounded border border-[#2445C8]/20">
-                              ID Hash Verified
-                            </span>
-                          </div>
-
-                          <div className="bg-white border border-slate-200 rounded-lg p-3 flex items-center gap-3">
-                            <div className="w-11 h-14 rounded-md bg-[#172033] text-white flex flex-col items-center justify-center text-[10px] font-mono shrink-0">
-                              <span>PHOTO</span>
-                              <span className="text-[#F2B23A] font-bold">ID</span>
-                            </div>
-                            <div className="min-w-0 text-xs space-y-0.5">
-                              <div className="font-bold text-[#172033] truncate">{tutor.name}</div>
-                              <div className="text-[11px] text-slate-600 truncate">
-                                {tutor.university}
-                              </div>
-                              <div className="text-[11px] font-mono text-[#2445C8] font-bold">
-                                Card #{tutor.studentIdCode}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Artifact B: Voice Note Player */}
-                        <div className="p-4 rounded-xl bg-[#F3F5F9] border border-slate-200 space-y-2.5">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2 text-xs font-bold text-[#172033]">
-                              <Volume2 className="w-4 h-4 text-[#2445C8]" />
-                              <span>Voice Note Sample</span>
-                            </div>
-                            <span className="text-[11px] font-mono text-slate-500">
-                              {tutor.voiceNoteDuration}
-                            </span>
-                          </div>
-
-                          <div className="bg-white border border-slate-200 rounded-lg p-2.5 flex items-center gap-3">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleVoiceNote(tutor.id)}
-                              className="w-9 h-9 rounded-full bg-[#2445C8] hover:bg-[#1c37a4] text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-                              aria-label={isPlaying ? 'Pause voice note' : 'Play voice note'}
-                            >
-                              {isPlaying ? (
-                                <Pause className="w-4 h-4" />
-                              ) : (
-                                <Play className="w-4 h-4 ml-0.5" />
-                              )}
-                            </button>
-
-                            <div className="flex-1 min-w-0 space-y-1">
-                              <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                                <div
-                                  className="h-full bg-[#2445C8] transition-all duration-200"
-                                  style={{ width: `${isPlaying ? playProgress : 0}%` }}
-                                />
-                              </div>
-                              <div className="text-[10px] text-slate-500 truncate">
-                                {isPlaying ? 'Playing Khmer & English audio check...' : 'Click play to verify pronunciation & mic clarity'}
-                              </div>
-                            </div>
-                          </div>
-
-                          <p className="text-[11px] text-slate-600 italic leading-snug">
-                            {tutor.voiceTranscript}
-                          </p>
-                        </div>
+                      {/* Checks to do before approving. Student ID upload is not built yet. */}
+                      <div className="rounded-[10px] border-l-2 border-[#2445C8] pl-4 py-1 text-[15px] leading-relaxed text-[#172033]">
+                        <p className="font-semibold">Before approving</p>
+                        <p className="text-[#545B70]">
+                          Ask {tutor.name.split(' ')[0]} to send a photo of their student ID to support@khmertutors.com, and
+                          have a short call in Khmer and English. ID upload in the form is not built yet.
+                        </p>
+                        <p className="mt-1 text-[#545B70]">
+                          Email: <a className="text-[#2445C8] underline" href={`mailto:${tutor.email}`}>{tutor.email}</a>. Applied{' '}
+                          {tutor.created_at}. Prices: ${tutor.trial_price} trial, ${tutor.hourly_price} per hour.
+                        </p>
                       </div>
 
                       <div className="pt-2 flex items-center justify-end gap-3">

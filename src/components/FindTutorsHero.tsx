@@ -91,7 +91,7 @@ export const FindTutorsHero: React.FC<FindTutorsHeroProps> = ({
             <p className="mt-8 text-[15px] text-[#545B70]">
               {km
                 ? `គ្រូ ${tutorCount} នាក់ មកពីសាកលវិទ្យាល័យ ${universities.length}។ គ្មានការជាវប្រចាំ បង់តាមមេរៀន។`
-                : `${tutorCount} tutors from ${universities.length} universities${
+                : `${tutorCount} ${tutorCount === 1 ? 'tutor' : 'tutors'} from ${universities.length} ${universities.length === 1 ? 'university' : 'universities'}${
                     namedUnis.length ? `, including ${namedUnis.join(' and ')}` : ''
                   }. No subscription: you pay per lesson.`}
             </p>
