@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { Star, X } from 'lucide-react';
 import { Tutor } from '../data/tutorsData';
 import { TutorAvatarContent } from './ui/TutorAvatar';
-import { nextDateForWeekday, formatShortDate } from '../utils/dates';
+import { upcomingMoments, groupByViewerDay, weekdayLong, dateLabel, timeLabel, timeZoneNote, phnomPenhHint, viewerIsOnPhnomPenhTime } from '../utils/time';
 
 interface TutorProfileModalProps {
   tutor: Tutor | null;
@@ -11,14 +11,6 @@ interface TutorProfileModalProps {
   onBook: (tutor: Tutor, day?: string, slot?: string) => void;
   onMessage: (tutor: Tutor) => void;
 }
-
-const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const DAY_NAMES: Record<string, string> = {
-  Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday',
-};
-
-/** "08:00 AM" -> "8am", "02:00 PM" -> "2pm" */
-const shortTime = (slot: string) => slot.replace(/^0/, '').replace(':00 ', '').toLowerCase();
 
 const isVideoLink = (url?: string) => !!url && /^https?:\/\//.test(url);
 
@@ -41,14 +33,8 @@ export const TutorProfileModal: React.FC<TutorProfileModalProps> = ({ tutor, isO
   const headline = (tutor.headline || '').trim();
   const bio = (tutor.bio || '').trim();
   const bioBody = headline && bio.startsWith(headline) ? bio.slice(headline.length).trim() : bio;
-  // Soonest date first, so "Wednesday 2 Dec" comes before "Monday 7 Dec".
-  const days = WEEK.map((d) => ({
-    day: d,
-    date: nextDateForWeekday(d),
-    slots: tutor.availability.find((a) => a.day === d)?.slots ?? [],
-  }))
-    .filter((d) => d.slots.length > 0)
-    .sort((a, b) => a.date.getTime() - b.date.getTime());
+  // Soonest first, grouped by the viewer's own calendar day and shown in their time zone.
+  const days = groupByViewerDay(upcomingMoments(tutor.availability, new Date(), tutor.booked ?? []));
   const experience = (tutor.teachingExperience || '').trim();
 
   const book = (day?: string, slot?: string) => {
@@ -154,41 +140,43 @@ export const TutorProfileModal: React.FC<TutorProfileModalProps> = ({ tutor, isO
           <section>
             <div className="flex items-baseline justify-between gap-3">
               <h3 className="text-[17px] font-semibold text-[#172033]">Pick a time for your trial</h3>
-              <span className="text-[13px] text-[#545B70]">Phnom Penh time</span>
+              <span className="text-[13px] text-[#545B70]">{timeZoneNote()}</span>
             </div>
+            {!viewerIsOnPhnomPenhTime() && (
+              <p className="text-[14px] text-[#545B70] mt-1">
+                {firstName} is in Phnom Penh. We changed the times to your clock, so you can book without working it out.
+              </p>
+            )}
             {days.length === 0 ? (
               <p className="text-[15px] text-[#545B70] mt-2">
                 {firstName} has not opened any times yet. Send a message to ask when they are free.
               </p>
             ) : (
               <div className="mt-3 divide-y divide-[#E6EBF3] border-y border-[#E6EBF3]">
-                {days.map(({ day, slots, date }) => {
-                  return (
-                    <div key={day} className="py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-                      <div className="sm:w-36 shrink-0 text-[15px] text-[#172033]">
-                        <span className="font-semibold">{DAY_NAMES[day] ?? day}</span>
-                        {date && (
-                          <span className="text-[#545B70]">
-                            {' '}
-                            {formatShortDate(date)}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {slots.map((slot) => (
+                {days.map(({ key, first, items }) => (
+                  <div key={key} className="py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+                    <div className="sm:w-36 shrink-0 text-[15px] text-[#172033]">
+                      <span className="font-semibold">{weekdayLong(first)}</span>
+                      <span className="text-[#545B70]"> {dateLabel(first)}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {items.map((m) => {
+                        const hint = phnomPenhHint(m.at);
+                        return (
                           <button
-                            key={slot}
-                            onClick={() => book(day, slot)}
-                            aria-label={`Book a trial on ${DAY_NAMES[day] ?? day} at ${shortTime(slot)}`}
+                            key={`${m.ppDay}-${m.ppSlot}`}
+                            onClick={() => book(m.ppDay, m.ppSlot)}
+                            title={hint || undefined}
+                            aria-label={`Book a trial on ${weekdayLong(m.at)} at ${timeLabel(m.at)}${hint ? `, ${hint}` : ''}`}
                             className="min-h-[40px] min-w-[64px] px-3 rounded-[10px] border border-[#2445C8]/35 text-[#2445C8] text-[15px] font-semibold tabular-nums hover:bg-[#2445C8] hover:text-white hover:border-[#2445C8] transition-colors cursor-pointer"
                           >
-                            {shortTime(slot)}
+                            {timeLabel(m.at)}
                           </button>
-                        ))}
-                      </div>
+                        );
+                      })}
                     </div>
-                  );
-                })}
+                  </div>
+                ))}
               </div>
             )}
           </section>

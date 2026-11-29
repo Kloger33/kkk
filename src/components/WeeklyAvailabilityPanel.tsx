@@ -3,6 +3,13 @@ import { Star, X } from 'lucide-react';
 import { Tutor } from '../data/tutorsData';
 import { useLanguage } from '../context/LanguageContext';
 import { TutorAvatarContent } from './ui/TutorAvatar';
+import { upcomingMoments, weekdayLabel, weekdayLong, dateLabel, timeLabel, timeZoneNote, phnomPenhHint, viewerTimeZone } from '../utils/time';
+
+/** Minutes since midnight in the viewer's time zone, for sorting a day's times. */
+const timeOfDay = (d: Date) => {
+  const [h, m] = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: viewerTimeZone() }).split(':');
+  return (Number(h) % 24) * 60 + Number(m);
+};
 
 interface WeeklyAvailabilityPanelProps {
   tutor: Tutor | null;
@@ -25,10 +32,12 @@ export const WeeklyAvailabilityPanel: React.FC<WeeklyAvailabilityPanelProps> = (
 
   if (!tutor) return null;
 
-  const getSlotsForDay = (day: string): string[] => {
-    const entry = tutor.availability.find((a) => a.day === day);
-    return entry ? entry.slots : [];
-  };
+  // Each weekly slot as its next real moment, placed under the viewer's own weekday and time.
+  const moments = upcomingMoments(tutor.availability, new Date(), tutor.booked ?? []);
+  const getMomentsForDay = (day: string) =>
+    moments
+      .filter((m) => weekdayLabel(m.at) === day)
+      .sort((a, b) => timeOfDay(a.at) - timeOfDay(b.at));
 
   const PanelBody = (
     <div className="bg-white border border-[#DCE3EE] rounded-[14px] p-5 space-y-4">
@@ -71,7 +80,7 @@ export const WeeklyAvailabilityPanel: React.FC<WeeklyAvailabilityPanelProps> = (
       {/* Panel Title & Timezone */}
       <div className="flex items-center justify-between gap-2">
         <h4 className="text-base font-semibold text-[#172033]">{t('panel.title')}</h4>
-        <span className="text-[13px] text-[#545B70]">Phnom Penh time</span>
+        <span className="text-[13px] text-[#545B70]">{timeZoneNote()}</span>
       </div>
 
       <p className="text-[13px] text-[#545B70] -mt-2">{t('panel.clickSlot')}</p>
@@ -79,7 +88,7 @@ export const WeeklyAvailabilityPanel: React.FC<WeeklyAvailabilityPanelProps> = (
       {/* 7-Day Weekly Availability Grid */}
       <div className="grid grid-cols-7 gap-1.5">
         {WEEKDAYS.map((day) => {
-          const slots = getSlotsForDay(day);
+          const dayMoments = getMomentsForDay(day);
           return (
             <div key={day} className="flex flex-col items-center gap-1.5 min-w-0">
               <div className="w-full text-center py-1 text-[13px] font-semibold text-[#172033]">
@@ -87,20 +96,20 @@ export const WeeklyAvailabilityPanel: React.FC<WeeklyAvailabilityPanelProps> = (
               </div>
 
               <div className="w-full space-y-1 max-h-52 overflow-y-auto no-scrollbar">
-                {slots.length > 0 ? (
-                  slots.map((slot) => {
-                    // "08:00 AM" -> "8am": short enough for seven columns, still readable.
-                    const shortSlot = slot.replace(/^0/, '').replace(':00 ', '').toLowerCase();
+                {dayMoments.length > 0 ? (
+                  dayMoments.map((m) => {
+                    const hint = phnomPenhHint(m.at);
+                    const label = `Book ${weekdayLong(m.at)} ${dateLabel(m.at)} at ${timeLabel(m.at)}${hint ? ` (${hint})` : ''}`;
                     return (
                       <button
-                        key={`${day}-${slot}`}
+                        key={`${m.ppDay}-${m.ppSlot}`}
                         type="button"
-                        onClick={() => onBookSlot(tutor, day, slot)}
-                        title={`Book ${day} ${slot}`}
-                        aria-label={`Book ${day} ${slot}`}
+                        onClick={() => onBookSlot(tutor, m.ppDay, m.ppSlot)}
+                        title={label}
+                        aria-label={label}
                         className="w-full min-h-[36px] px-1 rounded-[8px] bg-white hover:bg-[#2445C8] text-[#2445C8] hover:text-white border border-[#2445C8]/30 hover:border-[#2445C8] text-[13px] font-semibold tabular-nums transition-colors cursor-pointer text-center truncate focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#2445C8]"
                       >
-                        {shortSlot}
+                        {timeLabel(m.at)}
                       </button>
                     );
                   })

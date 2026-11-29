@@ -1,25 +1,22 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { X } from 'lucide-react';
 import { Tutor, Booking } from '../data/tutorsData';
-import {
-  X,
-  Globe,
-  CreditCard,
-  CheckCircle2,
-  ShieldCheck,
-  ArrowRight,
-  ExternalLink,
-  QrCode,
-  FlaskConical,
-  Coins,
-  Gift,
-  Smartphone,
-} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useLanguage } from '../context/LanguageContext';
+import { usePrototype } from '../context/PrototypeContext';
 import { analytics } from '../services/analytics';
-import { nextDateForWeekday, formatShortDate, formatDayAndDate } from '../utils/dates';
 import { TutorAvatarContent } from './ui/TutorAvatar';
-import { createBooking, phnomPenhToIso, Lesson } from '../services/kto';
+import { createBooking, Lesson, PaymentChoice } from '../services/kto';
+import {
+  upcomingMoments,
+  groupByViewerDay,
+  weekdayLong,
+  dateLabel,
+  dayDateLabel,
+  timeLabel,
+  timeZoneNote,
+  phnomPenhHint,
+  SlotMoment,
+} from '../utils/time';
 
 interface BookingModalProps {
   tutor: Tutor | null;
@@ -27,9 +24,19 @@ interface BookingModalProps {
   onClose: () => void;
   onBookingConfirmed: (newBooking: Booking) => void;
   onTriggerSurvey?: () => void;
+  /** Phnom Penh weekday and slot, e.g. "Mon" and "09:00 AM", when the learner picked a time before opening. */
   preselectedDay?: string | null;
   preselectedSlot?: string | null;
 }
+
+type LessonKind = 'trial' | 'standard';
+type Step = 'select' | 'pay' | 'done';
+
+const PAYMENT_LABELS: Record<PaymentChoice, string> = {
+  card: 'Card',
+  paypal: 'PayPal',
+  credit: 'Pilot credit',
+};
 
 export const BookingModal: React.FC<BookingModalProps> = ({
   tutor,
@@ -40,344 +47,405 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   preselectedDay,
   preselectedSlot,
 }) => {
-  const { user, updateWalletBalance, showToast } = useAuth();
-  const { t } = useLanguage();
+  const { user, updateWalletBalance } = useAuth();
+  const isPrototype = usePrototype();
 
-  const [lessonType, setLessonType] = useState<'Trial Lesson (30 min)' | 'Full Lesson (60 min)'>(
-    'Trial Lesson (30 min)'
-  );
-  const [selectedDayIndex, setSelectedDayIndex] = useState(0);
-  const [selectedSlot, setSelectedSlot] = useState<string>('10:00 AM');
-  const [selectedTimezone, setSelectedTimezone] = useState('ICT (Phnom Penh, UTC+7)');
-  const [paymentMethod, setPaymentMethod] = useState<
-    'ABA Pay' | 'KHQR (Bakong)' | 'Credit / Debit Card'
-  >('ABA Pay');
-  const [step, setStep] = useState<'select' | 'payment' | 'confirmed'>('select');
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [bookingError, setBookingError] = useState<string | null>(null);
+  const [kind, setKind] = useState<LessonKind>('trial');
+  const [picked, setPicked] = useState<SlotMoment | null>(null);
+  const [payWith, setPayWith] = useState<PaymentChoice>('credit');
+  const [step, setStep] = useState<Step>('select');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState<Lesson | null>(null);
 
-  // The tutor's weekly slots, mapped to real upcoming dates and sorted soonest first.
-  const days = useMemo(
-    () =>
-      (tutor?.availability ?? [])
-        .map((a) => ({ ...a, date: nextDateForWeekday(a.day) }))
-        .sort((x, y) => x.date.getTime() - y.date.getTime()),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tutor, isOpen]
-  );
+  const moments = useMemo(() => (tutor ? upcomingMoments(tutor.availability, new Date(), tutor.booked ?? []) : []), [tutor, isOpen]);
+  const days = useMemo(() => groupByViewerDay(moments), [moments]);
 
+  // Reset each time the window opens, keeping any time the learner already chose.
   useEffect(() => {
     if (!tutor || !isOpen) return;
-    let dayIdx = 0;
-    if (preselectedDay) {
-      const foundIdx = days.findIndex((a) => a.day === preselectedDay);
-      if (foundIdx >= 0) dayIdx = foundIdx;
-    }
-    setSelectedDayIndex(dayIdx);
-    const availSlots = days[dayIdx]?.slots || [];
-    if (preselectedSlot && availSlots.includes(preselectedSlot)) {
-      setSelectedSlot(preselectedSlot);
-    } else {
-      setSelectedSlot(availSlots[0] || '10:00 AM');
-    }
+    const pre = moments.find((m) => m.ppDay === preselectedDay && m.ppSlot === preselectedSlot) ?? null;
+    setPicked(pre);
+    setKind('trial');
+    setPayWith(isPrototype ? 'card' : 'credit');
     setStep('select');
-    setBookingError(null);
+    setError(null);
     setConfirmed(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tutor, isOpen, preselectedDay, preselectedSlot]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   if (!isOpen || !tutor) return null;
 
-  const price = lessonType === 'Trial Lesson (30 min)' ? tutor.trialPrice : tutor.hourlyRate;
-  const currentDay = days[selectedDayIndex] || days[0];
-  const studentBalance = user?.studentProfile?.wallet_balance ?? 0;
-  const enoughCredit = studentBalance >= price;
+  const firstName = tutor.name.split(' ')[0];
+  const price = kind === 'trial' ? tutor.trialPrice : tutor.hourlyRate;
+  const minutes = kind === 'trial' ? 30 : 60;
+  const credit = user?.studentProfile?.wallet_balance ?? 0;
+  const creditShort = payWith === 'credit' && credit < price;
+  const paymentOptions: PaymentChoice[] = isPrototype ? ['card', 'paypal', 'credit'] : ['credit'];
 
-  const handleProceedToPayment = () => {
-    analytics.track('booking_started', {
-      tutorId: tutor.id,
-      tutorName: tutor.name,
-      lessonType,
-      price,
-    });
-    setStep('payment');
-  };
-
-  const handleGrantPilotCredit = () => {
-    updateWalletBalance(10); // saved on the server; the balance updates when it answers
-  };
-
-  /** Creates the booking on the server. It checks the time is free and pays with pilot credit. */
-  const handleConfirmBooking = async () => {
-    setIsProcessing(true);
-    setBookingError(null);
-    try {
-      const { lesson } = await createBooking({
-        tutorId: tutor.id,
-        startsAt: phnomPenhToIso(currentDay.date, selectedSlot),
-        lessonType: lessonType === 'Trial Lesson (30 min)' ? 'trial' : 'standard',
-      });
-      setConfirmed(lesson);
-      analytics.track('payment_success', { tutorId: tutor.id, bookingId: lesson.id, lessonType, price, paymentMethod: 'pilot_credit' });
-      onBookingConfirmed(lesson as unknown as Booking);
-      setStep('confirmed');
-    } catch (e) {
-      setBookingError((e as Error).message);
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
-  const handleResetAndClose = () => {
-    // Ask for feedback only after the learner has read their confirmation and closed it.
-    const justBooked = step === 'confirmed';
+  function close() {
+    const justBooked = step === 'done';
     setStep('select');
     onClose();
     if (justBooked && onTriggerSurvey) setTimeout(() => onTriggerSurvey(), 400);
+  }
+
+  const goToPay = () => {
+    if (!picked) {
+      setError('Pick a time first.');
+      return;
+    }
+    setError(null);
+    analytics.track('booking_started', { tutorId: tutor.id, tutorName: tutor.name, lessonType: kind, price });
+    setStep('pay');
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#172033]/60 backdrop-blur-sm overflow-y-auto">
-      <div
-        className="relative w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Top Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-[#F3F5F9]">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-[#172033] text-white font-bold text-sm flex items-center justify-center shadow-sm">
-              <TutorAvatarContent tutor={tutor} />
-            </div>
-            <div>
-              <h3 className="font-display text-base font-bold text-[#172033] leading-tight">
-                {t('booking.title')} {tutor.name}
-              </h3>
-              <p className="text-xs text-slate-500">{tutor.university}</p>
-            </div>
-          </div>
+  const pay = async () => {
+    if (!picked) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { lesson } = await createBooking({
+        tutorId: tutor.id,
+        startsAt: picked.at.toISOString(),
+        lessonType: kind,
+        paymentMethod: payWith,
+      });
+      setConfirmed(lesson);
+      analytics.track('payment_success', { tutorId: tutor.id, bookingId: lesson.id, lessonType: kind, price, paymentMethod: payWith });
+      onBookingConfirmed(lesson as unknown as Booking);
+      setStep('done');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
-          <button
-            onClick={handleResetAndClose}
-            className="p-1.5 text-slate-400 hover:text-[#172033] hover:bg-slate-200/60 rounded-lg transition-colors cursor-pointer"
-          >
+  const when = picked ? `${dayDateLabel(picked.at)}, ${timeLabel(picked.at)}` : '';
+  const whenHint = picked ? phnomPenhHint(picked.at) : '';
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-[#172033]/60" onClick={close}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="booking-title"
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white w-full sm:max-w-xl max-h-[94vh] sm:max-h-[90vh] rounded-t-[14px] sm:rounded-[14px] flex flex-col overflow-hidden"
+      >
+        {/* Header */}
+        <div className="px-5 sm:px-7 py-4 border-b border-[#E6EBF3] flex items-center gap-3">
+          <div className="w-11 h-11 rounded-full bg-[#EEF2F7] text-[#172033] font-semibold text-sm flex items-center justify-center shrink-0 overflow-hidden" aria-hidden="true">
+            <TutorAvatarContent tutor={tutor} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h3 id="booking-title" className="text-[17px] font-bold text-[#172033] leading-tight">
+              {step === 'done' ? "You're booked" : `Book a lesson with ${firstName}`}
+            </h3>
+            <p className="text-[14px] text-[#545B70] truncate">{tutor.university}</p>
+          </div>
+          <button onClick={close} className="p-2 -m-2 text-[#545B70] hover:text-[#172033] cursor-pointer" aria-label="Close">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-6">
+        {/* Steps, so people always know where they are */}
+        {step !== 'done' && (
+          <ol className="px-5 sm:px-7 pt-4 flex gap-4 text-[14px]" aria-label="Booking steps">
+            {[
+              ['select', '1. Lesson and time'],
+              ['pay', '2. Payment'],
+            ].map(([key, label]) => (
+              <li
+                key={key}
+                aria-current={step === key ? 'step' : undefined}
+                className={step === key ? 'font-semibold text-[#172033] border-b-2 border-[#2445C8] pb-1' : 'text-[#545B70] pb-1'}
+              >
+                {label}
+              </li>
+            ))}
+          </ol>
+        )}
+
+        <div className="flex-1 overflow-y-auto px-5 sm:px-7 py-5">
           {step === 'select' && (
-            <div className="space-y-5">
-              <div>
-                <label className="block text-xs font-bold text-[#172033] uppercase tracking-wider mb-2">
-                  1. Choose Lesson Type
-                </label>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    onClick={() => setLessonType('Trial Lesson (30 min)')}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                      lessonType === 'Trial Lesson (30 min)'
-                        ? 'border-[#2445C8] bg-[#2445C8]/6 ring-2 ring-[#2445C8]/15'
-                        : 'border-slate-200 hover:border-slate-300 bg-white'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[#172033]">Trial Lesson</span>
-                      <span className="text-xs font-black font-mono text-[#2445C8]">
-                        ${tutor.trialPrice}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-1">30 minutes · Introductory</div>
-                  </button>
-
-                  <button
-                    onClick={() => setLessonType('Full Lesson (60 min)')}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                      lessonType === 'Full Lesson (60 min)'
-                        ? 'border-[#2445C8] bg-[#2445C8]/6 ring-2 ring-[#2445C8]/15'
-                        : 'border-slate-200 hover:border-slate-300 bg-white'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[#172033]">Standard Lesson</span>
-                      <span className="text-xs font-black font-mono text-[#172033]">
-                        ${tutor.hourlyRate}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-1">60 minutes · Full practice</div>
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-bold text-[#172033] uppercase tracking-wider">
-                    2. Select Day
-                  </label>
-                  <span className="text-xs text-slate-500">Phnom Penh time</span>
-                </div>
-                <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-                  {days.map((avail, idx) => (
+            <div className="space-y-6">
+              <fieldset>
+                <legend className="text-[16px] font-semibold text-[#172033]">Lesson</legend>
+                <div className="grid grid-cols-2 gap-2.5 mt-2.5">
+                  {(
+                    [
+                      ['trial', 'Trial', `30 minutes to meet ${firstName}`, tutor.trialPrice],
+                      ['standard', 'Lesson', '60 minutes of practice', tutor.hourlyRate],
+                    ] as const
+                  ).map(([k, title, sub, p]) => (
                     <button
-                      key={avail.day}
-                      onClick={() => {
-                        setSelectedDayIndex(idx);
-                        setSelectedSlot(avail.slots[0] || '10:00 AM');
-                      }}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition-all cursor-pointer ${
-                        selectedDayIndex === idx
-                          ? 'bg-[#172033] text-white shadow-sm'
-                          : 'bg-[#F3F5F9] text-[#172033] hover:bg-slate-200'
+                      key={k}
+                      type="button"
+                      onClick={() => setKind(k)}
+                      aria-pressed={kind === k}
+                      className={`p-3.5 rounded-[10px] border text-left cursor-pointer transition-colors ${
+                        kind === k ? 'border-[#2445C8] bg-[#2445C8]/6 shadow-[inset_0_0_0_1px_#2445C8]' : 'border-[#DCE3EE] hover:border-[#2445C8]/50'
                       }`}
                     >
-                      <div>{avail.day}</div>
-                      <div className="text-[10px] opacity-75 font-normal font-mono">
-                        {formatShortDate(avail.date)}
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="text-[16px] font-semibold text-[#172033]">{title}</span>
+                        <span className="text-[16px] font-bold text-[#172033] tabular-nums">${p}</span>
+                      </span>
+                      <span className="block text-[14px] text-[#545B70] mt-0.5">{sub}</span>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset>
+                <div className="flex items-baseline justify-between gap-3">
+                  <legend className="text-[16px] font-semibold text-[#172033]">Time</legend>
+                  <span className="text-[13px] text-[#545B70]">{timeZoneNote()}</span>
+                </div>
+                {days.length === 0 ? (
+                  <p className="text-[15px] text-[#545B70] mt-2">{firstName} has no open times yet.</p>
+                ) : (
+                  <div className="mt-2 divide-y divide-[#E6EBF3] border-y border-[#E6EBF3]">
+                    {days.map(({ key, first, items }) => (
+                      <div key={key} className="py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+                        <div className="sm:w-32 shrink-0 text-[15px] text-[#172033]">
+                          <span className="font-semibold">{weekdayLong(first)}</span>
+                          <span className="text-[#545B70]"> {dateLabel(first)}</span>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {items.map((m) => {
+                            const on = picked?.ppDay === m.ppDay && picked?.ppSlot === m.ppSlot;
+                            const hint = phnomPenhHint(m.at);
+                            return (
+                              <button
+                                key={`${m.ppDay}-${m.ppSlot}`}
+                                type="button"
+                                onClick={() => {
+                                  setPicked(m);
+                                  setError(null);
+                                }}
+                                aria-pressed={on}
+                                title={hint || undefined}
+                                className={`min-h-[40px] min-w-[64px] px-3 rounded-[10px] border text-[15px] font-semibold tabular-nums cursor-pointer transition-colors ${
+                                  on ? 'bg-[#2445C8] border-[#2445C8] text-white' : 'border-[#2445C8]/35 text-[#2445C8] hover:border-[#2445C8]'
+                                }`}
+                              >
+                                {timeLabel(m.at)}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#172033] uppercase tracking-wider mb-2">
-                  3. Select Time Slot
-                </label>
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                  {currentDay?.slots.map((slot) => (
-                    <button
-                      key={slot}
-                      onClick={() => setSelectedSlot(slot)}
-                      className={`py-2 px-3 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer ${
-                        selectedSlot === slot
-                          ? 'bg-[#2445C8] text-white font-bold shadow-sm'
-                          : 'bg-[#F3F5F9] border border-slate-200 text-[#172033] hover:border-[#2445C8]/40'
-                      }`}
-                    >
-                      {slot}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="p-3 bg-[#F3F5F9] border border-slate-200 rounded-xl flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2 text-slate-600">
-                  <Globe className="w-4 h-4 text-[#2445C8]" />
-                  <span>Timezone:</span>
-                </div>
-                <select
-                  value={selectedTimezone}
-                  onChange={(e) => setSelectedTimezone(e.target.value)}
-                  className="bg-white border border-slate-200 rounded-md px-2 py-1 text-xs text-[#172033] font-medium focus:outline-none focus:border-[#2445C8]"
-                >
-                  <option value="ICT (Phnom Penh, UTC+7)">Phnom Penh (ICT, UTC+7)</option>
-                  <option value="EDT (New York, UTC-4)">New York (EDT, UTC-4)</option>
-                  <option value="BST (London, UTC+1)">London (BST, UTC+1)</option>
-                  <option value="CEST (Paris, UTC+2)">Paris (CEST, UTC+2)</option>
-                  <option value="JST (Tokyo, UTC+9)">Tokyo (JST, UTC+9)</option>
-                  <option value="AEST (Sydney, UTC+10)">Sydney (AEST, UTC+10)</option>
-                </select>
-              </div>
-
-              <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-slate-500">Total Price:</div>
-                  <div className="text-xl font-bold font-mono tabular-nums text-[#172033]">
-                    ${price}.00
+                    ))}
                   </div>
-                </div>
-                <button
-                  onClick={handleProceedToPayment}
-                  className="py-2.5 px-6 bg-[#2445C8] hover:bg-[#1c37a4] text-white font-bold text-xs rounded-xl shadow transition-all flex items-center gap-1.5 cursor-pointer"
-                >
-                  <span>Continue to Payment</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
+                )}
+                {picked && whenHint && (
+                  <p className="text-[14px] text-[#545B70] mt-2">
+                    That is {whenHint} for {firstName}.
+                  </p>
+                )}
+              </fieldset>
             </div>
           )}
 
-          {step === 'payment' && (
-            <div className="space-y-5">
-              <dl className="rounded-[14px] bg-[#EEF2F7] px-5 py-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[15px]">
+          {step === 'pay' && picked && (
+            <div className="space-y-6">
+              <dl className="rounded-[10px] bg-[#EEF2F7] px-4 py-3.5 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-[15px]">
                 <dt className="text-[#545B70]">Tutor</dt>
-                <dd className="text-right font-semibold text-[#172033]">{tutor.name}</dd>
+                <dd className="text-right text-[#172033] font-semibold">{tutor.name}</dd>
                 <dt className="text-[#545B70]">Lesson</dt>
-                <dd className="text-right text-[#172033]">
-                  {lessonType === 'Trial Lesson (30 min)' ? '30-minute trial' : '60-minute lesson'}
-                </dd>
+                <dd className="text-right text-[#172033]">{kind === 'trial' ? '30-minute trial' : '60-minute lesson'}</dd>
                 <dt className="text-[#545B70]">When</dt>
                 <dd className="text-right text-[#172033]">
-                  {formatDayAndDate(currentDay.date)}, {selectedSlot} (Phnom Penh)
+                  {when}
+                  {whenHint && <span className="block text-[13px] text-[#545B70]">{whenHint}</span>}
                 </dd>
-                <dt className="text-[#172033] font-semibold pt-2 border-t border-[#DCE3EE]">Price</dt>
-                <dd className="text-right font-bold text-[#172033] pt-2 border-t border-[#DCE3EE] tabular-nums">${price.toFixed(2)}</dd>
+                <dt className="text-[#172033] font-semibold pt-2 mt-1 border-t border-[#DCE3EE]">Total</dt>
+                <dd className="text-right text-[#172033] font-bold tabular-nums pt-2 mt-1 border-t border-[#DCE3EE]">${price.toFixed(2)}</dd>
               </dl>
 
-              <div className="text-[15px] leading-relaxed text-[#172033]">
-                <p>
-                  <span className="font-semibold">Paid with pilot credit.</span> This is a pilot, so no real money is charged.
-                  Your credit: <span className="font-semibold tabular-nums">${studentBalance.toFixed(2)}</span>.
-                </p>
-                {!enoughCredit && (
-                  <p className="mt-2">
-                    You need ${(price - studentBalance).toFixed(2)} more.{' '}
+              <fieldset>
+                <legend className="text-[16px] font-semibold text-[#172033]">Pay with</legend>
+                <div className="mt-2.5 space-y-2">
+                  {paymentOptions.map((opt) => (
+                    <label
+                      key={opt}
+                      className={`flex items-start gap-3 p-3.5 rounded-[10px] border cursor-pointer ${
+                        payWith === opt ? 'border-[#2445C8] bg-[#2445C8]/6' : 'border-[#DCE3EE] hover:border-[#2445C8]/50'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="pay-with"
+                        value={opt}
+                        checked={payWith === opt}
+                        onChange={() => setPayWith(opt)}
+                        className="mt-1 accent-[#2445C8] w-4 h-4"
+                      />
+                      <span className="flex-1">
+                        <span className="block text-[15px] font-semibold text-[#172033]">
+                          {opt === 'card' ? 'Card (Visa, Mastercard)' : opt === 'paypal' ? 'PayPal' : 'Pilot credit'}
+                        </span>
+                        <span className="block text-[14px] text-[#545B70]">
+                          {opt === 'card'
+                            ? 'Paid securely through Stripe.'
+                            : opt === 'paypal'
+                            ? 'You confirm the payment in PayPal.'
+                            : `Your balance: $${credit.toFixed(2)}`}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+
+                {isPrototype && payWith !== 'credit' && (
+                  <p className="mt-3 rounded-[10px] border border-[#F2B23A]/60 bg-[#FFF8E8] px-4 py-3 text-[14px] leading-relaxed text-[#5C4100]">
+                    <strong className="font-semibold">Prototype:</strong> no card or PayPal details are asked for and nothing
+                    is charged. In the full version, this button opens {payWith === 'card' ? "Stripe's" : "PayPal's"} secure
+                    page, and the tutor is paid out to ABA, Wing or Bakong.
+                  </p>
+                )}
+                {creditShort && (
+                  <p className="mt-3 text-[15px] text-[#172033]">
+                    You need ${(price - credit).toFixed(2)} more credit.{' '}
                     <button
                       type="button"
-                      onClick={handleGrantPilotCredit}
+                      onClick={() => updateWalletBalance(10)}
                       className="font-semibold text-[#2445C8] underline underline-offset-2 cursor-pointer"
                     >
                       Add $10 pilot credit
                     </button>
                   </p>
                 )}
-              </div>
-
-              {bookingError && (
-                <p role="alert" className="rounded-[10px] bg-[#FDECEA] px-4 py-3 text-[15px] text-[#8A1C12]">
-                  {bookingError}
-                </p>
-              )}
-
-              <div className="pt-2 flex items-center justify-between gap-3">
-                <button
-                  onClick={() => setStep('select')}
-                  className="h-11 px-3 text-[15px] text-[#545B70] hover:text-[#172033] cursor-pointer"
-                >
-                  Back
-                </button>
-                <button
-                  onClick={handleConfirmBooking}
-                  disabled={isProcessing || !enoughCredit}
-                  className="h-12 px-6 bg-[#2445C8] hover:bg-[#1C37A3] text-white font-semibold text-base rounded-[10px] transition-colors disabled:opacity-50 cursor-pointer"
-                >
-                  {isProcessing ? 'Booking…' : `Book for $${price.toFixed(2)}`}
-                </button>
-              </div>
+              </fieldset>
             </div>
           )}
 
-          {step === 'confirmed' && (
-            <div className="py-4 space-y-4">
-              <h4 className="text-2xl font-bold text-[#172033]">You're booked</h4>
-              <p className="text-[16px] leading-relaxed text-[#172033]">
-                {lessonType === 'Trial Lesson (30 min)' ? 'Your 30-minute trial' : 'Your 60-minute lesson'} with {tutor.name} is on{' '}
-                <span className="font-semibold">
-                  {confirmed ? `${confirmed.date}, ${confirmed.timeSlot}` : `${formatDayAndDate(currentDay.date)}, ${selectedSlot}`}
-                </span>
-                .
+          {step === 'done' && (
+            <div className="space-y-5">
+              <p className="text-[17px] leading-relaxed text-[#172033]">
+                {kind === 'trial' ? 'Your 30-minute trial' : 'Your 60-minute lesson'} with {tutor.name} is on{' '}
+                <strong className="font-semibold">{confirmed ? `${confirmed.date}, ${confirmed.timeSlot}` : when}</strong>.
+                {(confirmed?.phnomPenhNote || whenHint) && (
+                  <span className="text-[#545B70]"> ({confirmed?.phnomPenhNote || whenHint})</span>
+                )}
               </p>
-              <p className="text-[15px] text-[#545B70]">
-                {tutor.name.split(' ')[0]} will share the video link before the lesson. You can see, message or cancel it in My lessons.
-              </p>
-              <div className="pt-2">
-                <button
-                  onClick={handleResetAndClose}
-                  className="h-11 px-5 bg-[#172033] hover:bg-[#25304A] text-white font-semibold text-[15px] rounded-[10px] cursor-pointer"
-                >
-                  Done
-                </button>
+
+              <div className="rounded-[10px] border border-[#DCE3EE] px-4 py-3.5">
+                <p className="text-[15px] font-semibold text-[#172033]">Lesson link</p>
+                {confirmed?.meetingLink ? (
+                  <a
+                    href={confirmed.meetingLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[15px] text-[#2445C8] underline underline-offset-2 break-all"
+                  >
+                    {confirmed.meetingLink}
+                  </a>
+                ) : (
+                  <p className="text-[15px] text-[#545B70]">{firstName} will add a Zoom or Google Meet link before the lesson.</p>
+                )}
               </div>
+
+              {isPrototype && (
+                <div className="rounded-[10px] bg-[#EEF2F7] px-4 py-3.5 text-[14px] leading-relaxed text-[#172033]">
+                  <p className="font-semibold">Confirmation email (preview)</p>
+                  <p className="text-[#545B70] mt-0.5">In the full version, this is sent to {user?.email ?? 'you'} and to {firstName}:</p>
+                  <p className="mt-2">
+                    Hi {user?.name?.split(' ')[0] ?? 'there'}, your {minutes}-minute lesson with {tutor.name} is booked for {when}.
+                    {confirmed?.meetingLink ? ` Join here: ${confirmed.meetingLink}.` : ''} You can cancel for a full refund up to the
+                    start time in My lessons.
+                  </p>
+                </div>
+              )}
+
+              <p className="text-[15px] text-[#545B70]">You can see, message or cancel this lesson in My lessons.</p>
             </div>
+          )}
+
+        </div>
+
+        {/* Errors sit right above the button, so they are seen even on a small phone screen. */}
+        {error && (
+          <p role="alert" className="mx-5 sm:mx-7 mt-3 rounded-[10px] bg-[#FDECEA] px-4 py-3 text-[15px] text-[#8A1C12]">
+            {error}
+            {/pick another/i.test(error) && step === 'pay' && (
+              <>
+                {' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPicked(null);
+                    setStep('select');
+                    setError(null);
+                  }}
+                  className="font-semibold underline underline-offset-2 cursor-pointer"
+                >
+                  Pick another time
+                </button>
+              </>
+            )}
+            {/already had a trial/i.test(error) && step === 'pay' && (
+              <>
+                {' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setKind('standard');
+                    setError(null);
+                  }}
+                  className="font-semibold underline underline-offset-2 cursor-pointer"
+                >
+                  Switch to a 60-minute lesson
+                </button>
+              </>
+            )}
+          </p>
+        )}
+
+        {/* Footer: the next action is always in the same place */}
+        <div className="px-5 sm:px-7 py-4 border-t border-[#E6EBF3] flex items-center gap-3">
+          {step === 'select' && (
+            <>
+              <span className="mr-auto text-[15px] text-[#172033]">
+                Total <strong className="tabular-nums">${price}</strong>
+              </span>
+              <button
+                onClick={goToPay}
+                disabled={!picked}
+                className="h-11 px-5 rounded-[10px] bg-[#2445C8] hover:bg-[#1c37a4] disabled:bg-[#9AABD6] text-white text-[15px] font-semibold cursor-pointer disabled:cursor-not-allowed"
+              >
+                {picked ? 'Continue to payment' : 'Pick a time'}
+              </button>
+            </>
+          )}
+          {step === 'pay' && (
+            <>
+              <button onClick={() => setStep('select')} className="mr-auto h-11 px-2 text-[15px] text-[#545B70] hover:text-[#172033] cursor-pointer">
+                Back
+              </button>
+              <button
+                onClick={pay}
+                disabled={busy || creditShort}
+                className="h-11 px-5 rounded-[10px] bg-[#2445C8] hover:bg-[#1c37a4] disabled:opacity-50 text-white text-[15px] font-semibold cursor-pointer"
+              >
+                {busy ? 'Booking…' : payWith === 'credit' ? `Book for $${price.toFixed(2)}` : `Pay $${price.toFixed(2)} with ${PAYMENT_LABELS[payWith]}`}
+              </button>
+            </>
+          )}
+          {step === 'done' && (
+            <button onClick={close} className="ml-auto h-11 px-5 rounded-[10px] bg-[#172033] hover:bg-[#25304A] text-white text-[15px] font-semibold cursor-pointer">
+              Done
+            </button>
           )}
         </div>
       </div>

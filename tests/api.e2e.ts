@@ -100,17 +100,29 @@ try {
   check('admin approves tutor', approve.status === 200, approve.body);
   const list = await call('GET', '/tutors');
   check('approved tutor is listed with $4 trial', list.body.tutors.length === 1 && list.body.tutors[0].trial_price === 4, list.body);
+  const pub = list.body.tutors[0] ?? {};
+  check('public tutor list hides payout account and lesson link', !('payout_account' in pub) && !('meeting_url' in pub) && !('payout_method' in pub), Object.keys(pub));
 
   // --- availability and booking ---
   const avail = await call('PUT', '/tutor/availability', { slots: [{ weekday: 2, start_time: '09:00', end_time: '12:00' }] }, T);
   check('tutor sets opening hours', avail.status === 200 && avail.body.count === 1, avail.body);
 
+  const badLink = await call('PUT', '/tutor/settings', { meeting_url: 'not a link', payout_method: 'ABA', payout_account: '000 111' }, T);
+  check('lesson link must be a web address', badLink.status === 400, badLink.body);
+  const settings = await call('PUT', '/tutor/settings', { meeting_url: 'https://meet.google.com/abc-defg-hij', payout_method: 'Wing', payout_account: '012 345 678' }, T);
+  check('tutor saves lesson link and Wing payout', settings.status === 200 && settings.body.profile?.payout_method === 'Wing', settings.body);
+
   const slot = nextPhnomPenh(2, 9); // Tuesday 09:00 Phnom Penh
+  const card = await call('POST', '/student/bookings', { tutor_id: tutorId, starts_at: slot, lesson_type: 'trial', payment_method: 'card' }, S);
+  check('card payment is refused outside the research prototype', card.status === 400, card.body);
   const outside = await call('POST', '/student/bookings', { tutor_id: tutorId, starts_at: nextPhnomPenh(2, 15), lesson_type: 'trial' }, S);
   check('booking outside opening hours is refused', outside.status === 400, outside.body);
   const book = await call('POST', '/student/bookings', { tutor_id: tutorId, starts_at: slot, lesson_type: 'trial' }, S);
   check('student books a $4 trial; credit goes 24 -> 20', book.status === 201 && book.body.wallet_balance === 20, book.body);
   const bookingId = book.body.booking?.id;
+  check("booking carries the tutor's lesson link", book.body.booking?.meeting_url === 'https://meet.google.com/abc-defg-hij', book.body.booking);
+  const listAfter = await call('GET', '/tutors');
+  check('booked time is listed as taken', (listAfter.body.tutors[0]?.booked ?? []).includes(new Date(slot).toISOString()), listAfter.body.tutors[0]?.booked);
 
   const other = await call('POST', '/auth/register', { name: 'Sam Two', email: 'sam@test.dev', password: 'password123', invite_code: 'STU-TEST' });
   const clash = await call('POST', '/student/bookings', { tutor_id: tutorId, starts_at: slot, lesson_type: 'trial' }, other.body.token);

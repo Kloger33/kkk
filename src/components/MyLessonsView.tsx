@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { viewerIsOnPhnomPenhTime, viewerPlaceName } from '../utils/time';
 import { Lesson, cancelLesson, reviewLesson } from '../services/kto';
 import { useAuth } from '../context/AuthContext';
 
@@ -30,7 +31,9 @@ export const MyLessonsView: React.FC<MyLessonsViewProps> = ({
   return (
     <div className="max-w-[880px] mx-auto px-5 sm:px-8 py-10 sm:py-14">
       <h1 className="text-[32px] sm:text-[40px] font-bold text-[#172033] leading-tight">My lessons</h1>
-      <p className="mt-2 text-[16px] text-[#545B70]">Times are shown in Phnom Penh time (UTC+7).</p>
+      <p className="mt-2 text-[16px] text-[#545B70]">
+        Times are shown in {viewerIsOnPhnomPenhTime() ? 'Phnom Penh time' : `your time (${viewerPlaceName()})`}.
+      </p>
 
       {!isLoggedIn ? (
         <Empty text="Log in to see your lessons." action="Log in" onAction={onLogIn} />
@@ -116,7 +119,8 @@ const UpcomingRow: React.FC<{ lesson: Lesson; onChanged: () => void; onMessage: 
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <p className="text-[17px] font-semibold text-[#172033]">
-            {lesson.date}, {lesson.timeSlot.replace(' (Phnom Penh)', '')}
+            {lesson.date}, {lesson.timeSlot}
+            {lesson.phnomPenhNote && <span className="text-[#545B70] font-normal"> ({lesson.phnomPenhNote})</span>}
           </p>
           <p className="text-[15px] text-[#545B70]">
             {lesson.lessonType === 'Trial Lesson (30 min)' ? '30-minute trial' : '60-minute lesson'} with {lesson.tutorName}, $

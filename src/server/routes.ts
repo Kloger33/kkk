@@ -13,6 +13,7 @@
  */
 import { Router, Request, Response, NextFunction } from 'express';
 import { query, queryOne, databaseName } from './db/client.js';
+import { isPrototype } from './db/setup.js';
 import {
   authMiddleware,
   requireRoles,
@@ -44,6 +45,21 @@ const fail = (status: number, message: string): never => {
 };
 
 const dollars = (cents: number | null | undefined) => (cents == null ? null : Math.round(Number(cents)) / 100);
+/** Accept only http(s) links for lesson calls (Zoom, Google Meet, etc.). Empty means "no link". */
+function meetingUrl(v: unknown): string | null {
+  if (typeof v !== 'string' || !v.trim()) return null;
+  let u: URL | null = null;
+  try {
+    u = new URL(v.trim().slice(0, 500));
+  } catch {
+    u = null;
+  }
+  if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:')) {
+    fail(400, 'Lesson link must be a full web address, like https://meet.google.com/abc-defg-hij');
+  }
+  return u!.toString();
+}
+
 const toCents = (value: unknown, field: string, min = 0, max = 200): number => {
   const n = Number(value);
   if (!Number.isFinite(n) || n < min || n > max) fail(400, `${field} must be a number between ${min} and ${max}.`);
@@ -143,7 +159,16 @@ function tutorDto(t: any) {
     is_super_tutor: 0, // no rule defined yet; kept for the website's existing type
     payout_method: t.payout_method ?? null,
     payout_account: t.payout_account ?? '',
+    teaching_experience: t.teaching_experience ?? '',
+    meeting_url: t.meeting_url ?? null,
   };
+}
+
+/** What anyone may see about a tutor: no payout account, no lesson link. */
+function publicTutorDto(t: any) {
+  const { payout_method, payout_account, meeting_url, rejection_reason, ...rest } = tutorDto(t);
+  void payout_method; void payout_account; void meeting_url; void rejection_reason;
+  return rest;
 }
 
 function bookingDto(b: any) {
@@ -177,7 +202,7 @@ apiRouter.get(
   '/health',
   ah(async (_req, res) => {
     const c = await queryOne<{ n: string | number }>(`SELECT COUNT(*) AS n FROM users`);
-    res.json({ status: 'online', database: databaseName(), userCount: Number(c?.n ?? 0), timestamp: new Date().toISOString() });
+    res.json({ status: 'online', database: databaseName(), prototype: isPrototype(), userCount: Number(c?.n ?? 0), timestamp: new Date().toISOString() });
   })
 );
 
@@ -222,13 +247,23 @@ apiRouter.get(
           [ids]
         )
       : [];
+    // Times already taken in the next four weeks, so learners are not offered them.
+    const taken = ids.length
+      ? await query<any>(
+          `SELECT tutor_id, starts_at FROM bookings
+            WHERE tutor_id = ANY($1::int[]) AND status IN ('confirmed', 'completed')
+              AND starts_at > now() AND starts_at < now() + interval '28 days'`,
+          [ids]
+        )
+      : [];
     res.json({
       success: true,
       tutors: rows.map((r) => ({
         id: r.id,
         name: r.name,
         avatar: r.avatar_url,
-        ...tutorDto(r),
+        ...publicTutorDto(r),
+        booked: taken.filter((b) => b.tutor_id === r.id).map((b) => new Date(b.starts_at).toISOString()),
         availability: slots.filter((s) => s.tutor_id === r.id).map(({ weekday, start_time, end_time }) => ({ weekday, start_time, end_time })),
         reviews: reviews.filter((v) => v.tutor_id === r.id).map(({ id, rating, comment, created_at, student_name }) => ({ id, rating, comment, created_at, student_name })),
       })),
@@ -259,7 +294,7 @@ apiRouter.get(
         WHERE b.tutor_id = $1 AND NOT r.hidden ORDER BY r.created_at DESC LIMIT 20`,
       [id]
     );
-    res.json({ success: true, tutor: { id: t.id, name: t.name, avatar: t.avatar_url, ...tutorDto(t) }, availability, reviews });
+    res.json({ success: true, tutor: { id: t.id, name: t.name, avatar: t.avatar_url, ...publicTutorDto(t) }, availability, reviews });
   })
 );
 
@@ -285,7 +320,7 @@ apiRouter.post(
 
     // Invite-only pilot: a valid code for this role is required unless REQUIRE_INVITE=false.
     let usedCode: string | null = null;
-    if (process.env.REQUIRE_INVITE !== 'false') {
+    if (process.env.REQUIRE_INVITE !== 'false' && !isPrototype()) {
       if (!inviteCode) fail(400, 'An invite code is required during the pilot.');
       const claimed = await queryOne<{ code: string }>(
         `UPDATE invite_codes SET uses = uses + 1
@@ -437,19 +472,31 @@ apiRouter.post(
     }
 
     const price = lessonType === 'trial' ? tutor.trial_price_cents : tutor.hourly_price_cents;
-    if ((await walletBalanceCents(studentId)) < price) fail(402, 'Not enough credit for this lesson.');
+    // 'credit' uses the learner's balance. 'card' (Stripe) and 'paypal' are simulated in the research prototype.
+    const method: 'credit' | 'card' | 'paypal' = ['card', 'paypal'].includes(req.body.payment_method) ? req.body.payment_method : 'credit';
+    if (method !== 'credit' && !isPrototype()) fail(400, 'Card and PayPal payments are not connected yet.');
+    if (method === 'credit' && (await walletBalanceCents(studentId)) < price) fail(402, 'Not enough credit for this lesson.');
+    const ledgerMethod = method === 'credit' ? 'pilot_credit' : method;
 
     let created: { booking_id: number } | undefined;
     try {
-      // Booking and payment are written together in one statement.
+      // Booking and payment are written together in one statement. A card or PayPal payment is recorded
+      // as money in and money out, so it does not change the learner's credit balance.
       created = await queryOne<{ booking_id: number }>(
         `WITH b AS (
-           INSERT INTO bookings (student_id, tutor_id, lesson_type, starts_at, duration_minutes, price_cents)
-           VALUES ($1, $2, $3, $4, $5, $6) RETURNING id
+           INSERT INTO bookings (student_id, tutor_id, lesson_type, starts_at, duration_minutes, price_cents, meeting_url)
+           VALUES ($1, $2, $3, $4, $5, $6, $8) RETURNING id
+         ),
+         paid_in AS (
+           INSERT INTO payments (user_id, booking_id, kind, amount_cents, method, reference)
+           SELECT $1, id, 'top_up', $6::int, $7, 'Simulated payment (prototype)' FROM b WHERE $7 <> 'pilot_credit' AND $6::int > 0
+         ),
+         paid_out AS (
+           INSERT INTO payments (user_id, booking_id, kind, amount_cents, method, reference)
+           SELECT $1, id, 'lesson_payment', -$6::int, $7, 'Lesson booking' FROM b WHERE $6::int > 0
          )
-         INSERT INTO payments (user_id, booking_id, kind, amount_cents, reference)
-         SELECT $1, id, 'lesson_payment', -$6::int, 'Lesson booking' FROM b RETURNING booking_id`,
-        [studentId, tutorId, lessonType, startsAt.toISOString(), duration, price]
+         SELECT id AS booking_id FROM b`,
+        [studentId, tutorId, lessonType, startsAt.toISOString(), duration, price, ledgerMethod, tutor.meeting_url ?? null]
       );
     } catch (err: any) {
       if (err?.code === '23505') fail(409, 'Someone has just booked that time. Please pick another.');
@@ -568,13 +615,16 @@ apiRouter.post(
     const method = ['ABA', 'Bakong', 'Wing'].includes(b.payout_method) ? b.payout_method : null;
     await query(
       `INSERT INTO tutor_profiles (user_id, university, major, year_of_study, bio, video_url, focus_tags,
-          trial_price_cents, hourly_price_cents, payout_method, payout_account, approval_status, rejection_reason, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending', NULL, now())
+          trial_price_cents, hourly_price_cents, payout_method, payout_account, meeting_url, teaching_experience,
+          approval_status, rejection_reason, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'pending', NULL, now())
        ON CONFLICT (user_id) DO UPDATE SET
           university = EXCLUDED.university, major = EXCLUDED.major, year_of_study = EXCLUDED.year_of_study,
           bio = EXCLUDED.bio, video_url = EXCLUDED.video_url, focus_tags = EXCLUDED.focus_tags,
           trial_price_cents = EXCLUDED.trial_price_cents, hourly_price_cents = EXCLUDED.hourly_price_cents,
           payout_method = EXCLUDED.payout_method, payout_account = EXCLUDED.payout_account,
+          meeting_url = COALESCE(EXCLUDED.meeting_url, tutor_profiles.meeting_url),
+          teaching_experience = EXCLUDED.teaching_experience,
           approval_status = CASE WHEN tutor_profiles.approval_status = 'approved' THEN 'approved' ELSE 'pending' END,
           rejection_reason = NULL, updated_at = now()`,
       [
@@ -589,8 +639,37 @@ apiRouter.post(
         toCents(b.hourly_price, 'Hourly price', 0, 50),
         method,
         typeof b.payout_account === 'string' ? b.payout_account.slice(0, 200) : null,
+        meetingUrl(b.meeting_url),
+        typeof b.teaching_experience === 'string' ? b.teaching_experience.slice(0, 1000) : '',
       ]
     );
+    res.json({ success: true, profile: (await buildUserProfile(req.user!.id))?.tutorProfile });
+  })
+);
+
+/** Tutor updates their lesson link and payout details at any time. The link is also added to upcoming lessons that have none. */
+apiRouter.put(
+  '/tutor/settings',
+  ...tutor,
+  ah(async (req, res) => {
+    const b = req.body;
+    const link = meetingUrl(b.meeting_url);
+    const method = ['ABA', 'Bakong', 'Wing'].includes(b.payout_method) ? b.payout_method : null;
+    const account = typeof b.payout_account === 'string' ? b.payout_account.trim().slice(0, 200) : '';
+    const updated = await queryOne(
+      `UPDATE tutor_profiles SET meeting_url = $2, payout_method = $3, payout_account = $4, updated_at = now()
+        WHERE user_id = $1 RETURNING user_id`,
+      [req.user!.id, link, method, account || null]
+    );
+    if (!updated) fail(404, 'Finish your tutor application first.');
+    if (link) {
+      await query(
+        `UPDATE bookings SET meeting_url = $2, updated_at = now()
+          WHERE tutor_id = $1 AND status = 'confirmed' AND starts_at > now() AND meeting_url IS NULL`,
+        [req.user!.id, link]
+      );
+    }
+    await audit(req.user!.id, 'tutor.settings', 'user', req.user!.id, { payout_method: method, has_link: !!link });
     res.json({ success: true, profile: (await buildUserProfile(req.user!.id))?.tutorProfile });
   })
 );

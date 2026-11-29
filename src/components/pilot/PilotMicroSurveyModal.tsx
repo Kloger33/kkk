@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Star, Heart, X, Check, Send, Sparkles, Smile, Frown, Meh } from 'lucide-react';
 import { pilotStore, SurveyResponse } from '../../services/pilotStore';
 import { useAuth } from '../../context/AuthContext';
@@ -26,6 +26,14 @@ export const PilotMicroSurveyModal: React.FC<PilotMicroSurveyModalProps> = ({
   const [comment, setComment] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
+  // Escape closes it, like every other window on the site.
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -42,7 +50,7 @@ export const PilotMicroSurveyModal: React.FC<PilotMicroSurveyModalProps> = ({
     });
 
     setSubmitted(true);
-    if (showToast) showToast('Orkun! Your pilot survey response was recorded.');
+    if (showToast) showToast('Thank you. Your answer was saved.');
 
     setTimeout(() => {
       setSubmitted(false);

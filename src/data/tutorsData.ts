@@ -24,6 +24,8 @@ export interface Tutor {
     day: string;
     slots: string[];
   }[];
+  /** Start times (ISO) already booked by someone, hidden from the time pickers. */
+  booked?: string[];
   reviews: {
     id: string;
     studentName: string;

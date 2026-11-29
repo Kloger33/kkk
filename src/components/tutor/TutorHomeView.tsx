@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { viewerIsOnPhnomPenhTime, viewerPlaceName } from '../../utils/time';
 import { useAuth } from '../../context/AuthContext';
 import { apiFetch } from '../../services/api';
-import { fetchTutorDashboard, markLesson, cancelLesson, saveAvailability, TutorDashboardData, Lesson } from '../../services/kto';
+import { fetchTutorDashboard, markLesson, cancelLesson, saveAvailability, saveTutorSettings, TutorDashboardData, Lesson } from '../../services/kto';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -70,7 +71,9 @@ export const TutorHomeView: React.FC<TutorHomeViewProps> = ({ onEditApplication,
 
   return (
     <Page>
-      <p className="mt-2 text-[16px] text-[#545B70]">Hello, {user?.name.split(' ')[0]}. Times are Phnom Penh time.</p>
+      <p className="mt-2 text-[16px] text-[#545B70]">Hello, {user?.name.split(' ')[0]}.{' '}
+        {viewerIsOnPhnomPenhTime() ? 'Times are Phnom Penh time.' : `Lesson times are in your time (${viewerPlaceName()}); opening hours are Phnom Penh time.`}
+      </p>
 
       {/* Application status: what happens next, in plain words */}
       {status !== 'approved' && (
@@ -125,6 +128,12 @@ export const TutorHomeView: React.FC<TutorHomeViewProps> = ({ onEditApplication,
         <Earnings total={data.earnings.total} available={data.earnings.available} payoutMethod={(data.profile as any)?.payout_method} onDone={load} />
       </Section>
 
+      {status === 'approved' && (
+        <Section title="Lesson link and payouts" note="Learners get your link when they book. Earnings are paid to your Cambodian account.">
+          <SettingsForm profile={data.profile} onSaved={load} />
+        </Section>
+      )}
+
       <Section title="Opening hours" note="Learners can book you at these times.">
         <HoursEditor initial={blocksFrom(data.availability)} raw={data.availability} onSaved={load} onToast={showToast} />
       </Section>
@@ -165,7 +174,7 @@ const MarkRow: React.FC<{ lesson: Lesson; onDone: () => void }> = ({ lesson, onD
   return (
     <li className="rounded-[14px] border border-[#DCE3EE] px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
       <p className="text-[16px] text-[#172033]">
-        {lesson.date}, {lesson.timeSlot.replace(' (Phnom Penh)', '')} with {lesson.studentName}
+        {lesson.date}, {lesson.timeSlot} with {lesson.studentName}
       </p>
       <div className="flex gap-2">
         <button disabled={busy} onClick={() => mark('completed')} className="h-10 px-4 rounded-[10px] bg-[#2445C8] text-white text-[15px] font-semibold disabled:opacity-60 cursor-pointer">
@@ -195,13 +204,23 @@ const UpcomingRow: React.FC<{ lesson: Lesson; onChanged: () => void; onMessage: 
     <li className="py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
       <div>
         <p className="text-[16px] font-semibold text-[#172033]">
-          {lesson.date}, {lesson.timeSlot.replace(' (Phnom Penh)', '')}
+          {lesson.date}, {lesson.timeSlot}
         </p>
         <p className="text-[15px] text-[#545B70]">
           {lesson.lessonType === 'Trial Lesson (30 min)' ? '30-minute trial' : '60-minute lesson'} with {lesson.studentName}, ${lesson.price.toFixed(2)}
         </p>
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
+        {lesson.meetingLink && (
+          <a
+            href={lesson.meetingLink}
+            target="_blank"
+            rel="noreferrer"
+            className="h-10 px-4 rounded-[10px] bg-[#2445C8] text-white text-[15px] font-semibold inline-flex items-center"
+          >
+            Start lesson
+          </a>
+        )}
         <button onClick={onMessage} className="h-10 px-4 rounded-[10px] border border-[#DCE3EE] text-[15px] text-[#172033] cursor-pointer">
           Message
         </button>
@@ -262,9 +281,86 @@ const Earnings: React.FC<{ total: number; available: number; payoutMethod?: stri
             {busy ? 'Requesting…' : `Request payout to ${payoutMethod}`}
           </button>
         ) : (
-          <p className="text-[15px] text-[#545B70] max-w-[36ch]">Payouts to ABA, Bakong or Wing start after the pilot. We will contact you first.</p>
+          <p className="text-[15px] text-[#545B70] max-w-[36ch]">Add your ABA, Wing or Bakong account below to request a payout.</p>
         ))}
     </div>
+  );
+};
+
+const SettingsForm: React.FC<{ profile: TutorDashboardData['profile']; onSaved: () => void }> = ({ profile, onSaved }) => {
+  const { showToast } = useAuth();
+  const [link, setLink] = useState(profile?.meeting_url ?? '');
+  const [method, setMethod] = useState<string>(profile?.payout_method ?? '');
+  const [account, setAccount] = useState(profile?.payout_account ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await saveTutorSettings({ meeting_url: link.trim(), payout_method: method, payout_account: account.trim() });
+      showToast('Saved.');
+      onSaved();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const field = 'w-full h-12 px-3.5 border border-[#C7D0E0] rounded-[10px] text-[16px] text-[#172033] focus:outline-hidden focus:border-[#2445C8] focus:ring-2 focus:ring-[#2445C8]/25';
+  return (
+    <form onSubmit={save} className="space-y-5 max-w-[560px]">
+      <label className="block">
+        <span className="block text-[15px] font-semibold text-[#172033]">Your Zoom or Google Meet link</span>
+        <span className="block text-[14px] text-[#545B70] mb-1.5">Use one link you keep for all lessons.</span>
+        <input
+          type="url"
+          inputMode="url"
+          value={link}
+          onChange={(e) => setLink(e.target.value)}
+          placeholder="https://meet.google.com/abc-defg-hij"
+          className={field}
+        />
+      </label>
+
+      <fieldset>
+        <legend className="text-[15px] font-semibold text-[#172033]">Get paid to</legend>
+        <div className="grid grid-cols-3 gap-2 mt-1.5">
+          {['ABA', 'Wing', 'Bakong'].map((m) => (
+            <label
+              key={m}
+              className={`h-12 rounded-[10px] border flex items-center justify-center gap-2 text-[15px] cursor-pointer ${
+                method === m ? 'border-[#2445C8] bg-[#2445C8]/6 font-semibold text-[#172033]' : 'border-[#DCE3EE] text-[#172033]'
+              }`}
+            >
+              <input type="radio" name="payout" value={m} checked={method === m} onChange={() => setMethod(m)} className="accent-[#2445C8]" />
+              {m}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      {method && (
+        <label className="block">
+          <span className="block text-[15px] font-semibold text-[#172033] mb-1.5">
+            {method === 'Wing' ? 'Wing phone number' : method === 'Bakong' ? 'Bakong account ID or phone' : 'ABA account number'}
+          </span>
+          <input value={account} onChange={(e) => setAccount(e.target.value)} className={field} autoComplete="off" />
+        </label>
+      )}
+
+      {error && (
+        <p role="alert" className="rounded-[10px] bg-[#FDECEA] px-4 py-3 text-[15px] text-[#8A1C12]">
+          {error}
+        </p>
+      )}
+      <button type="submit" disabled={busy} className="h-11 px-5 rounded-[10px] bg-[#2445C8] text-white font-semibold disabled:opacity-60 cursor-pointer">
+        {busy ? 'Saving…' : 'Save'}
+      </button>
+    </form>
   );
 };
 

@@ -7,6 +7,10 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { PreplyNavbar } from './components/PreplyNavbar';
 import { PreplyFilters } from './components/PreplyFilters';
 import { tutorMatches } from './utils/search';
+import { slotInstant, viewerTimeZone } from './utils/time';
+
+const viewerHour = (d: Date) =>
+  Number(d.toLocaleTimeString('en-GB', { hour: '2-digit', hour12: false, timeZone: viewerTimeZone() }).slice(0, 2)) % 24;
 import { PreplyTutorCard } from './components/PreplyTutorCard';
 import { BookingModal } from './components/BookingModal';
 import { TutorProfileModal } from './components/TutorProfileModal';
@@ -42,11 +46,39 @@ import {
 } from './data/tutorsData';
 import { Check, Sparkles, Mail, X, Heart } from 'lucide-react';
 import { fetchTutors, fetchStudentLessons, fetchThreads, Lesson } from './services/kto';
+import { usePrototype, DEMO_ACCOUNTS, DemoRole } from './context/PrototypeContext';
+import { PrototypeBar } from './components/pilot/PrototypeBar';
 
 export default function App() {
-  const { user, isAuthenticated, activeRole, setActiveRole, toastDetail, showToast, dismissToast, refreshUser } =
+  const { user, isAuthenticated, activeRole, setActiveRole, toastDetail, showToast, dismissToast, refreshUser, login, logout } =
     useAuth();
   const { t } = useLanguage();
+  const isPrototype = usePrototype();
+  const [demoBusy, setDemoBusy] = useState<DemoRole | null>(null);
+
+  /** Research prototype: log in as a sample account and open the matching page. */
+  const handleTryAs = async (role: DemoRole) => {
+    setDemoBusy(role);
+    const account = DEMO_ACCOUNTS[role];
+    const res = await login(account.email, account.password);
+    setDemoBusy(null);
+    if (!res.success) {
+      showToast(res.error || 'Could not open the sample account. Please try again.');
+      return;
+    }
+    setIsAuthModalOpen(false);
+    if (role === 'learner') {
+      setActiveRole('STUDENT');
+      setActiveView('browse');
+    } else if (role === 'tutor') {
+      setActiveRole('TUTOR');
+      setActiveView('tutor-dashboard');
+    } else {
+      setActiveRole('ADMIN');
+      setActiveView('admin-portal');
+    }
+    window.scrollTo({ top: 0 });
+  };
 
   // Navigation View State
   const [activeView, setActiveView] = useState<
@@ -166,9 +198,8 @@ export default function App() {
         if (timeFilter !== 'all') {
           const hasTimeSlot = tutor.availability.some((day) =>
             day.slots.some((slot) => {
-              // "08:00 AM" -> 8, "02:00 PM" -> 14
-              const h12 = parseInt(slot.split(':')[0], 10) % 12;
-              const hour = slot.includes('PM') ? h12 + 12 : h12;
+              // The learner's own clock: a 9am Phnom Penh slot is an evening slot in London.
+              const hour = viewerHour(slotInstant(day.day, slot));
               if (timeFilter === 'morning') return hour < 12;
               if (timeFilter === 'afternoon') return hour >= 12 && hour < 17;
               if (timeFilter === 'evening') return hour >= 17;
@@ -265,6 +296,7 @@ export default function App() {
   const handleBookingConfirmed = () => {
     void loadLessons();
     void refreshUser();
+    void loadTutors(); // the booked time disappears from everyone's lists
   };
 
 
@@ -340,7 +372,27 @@ export default function App() {
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#F3F5F9] text-[#172033] flex flex-col selection:bg-[#2445C8]/20">
       {/* Pilot Mode Banner */}
-      <PilotTopBanner onOpenFeedback={() => setIsFeedbackOpen(true)} onOpenPrivacy={() => setIsPrivacyOpen(true)} />
+      {isPrototype ? (
+        <PrototypeBar
+          signedInAs={
+            user
+              ? {
+                  name: user.name.split(' ')[0],
+                  roleLabel: user.roles.includes('ADMIN') ? 'admin' : user.roles.includes('TUTOR') ? 'tutor' : 'learner',
+                }
+              : null
+          }
+          busyRole={demoBusy}
+          onTryAs={handleTryAs}
+          onLogout={() => {
+            logout();
+            setActiveView('browse');
+          }}
+          onOpenFeedback={() => setIsFeedbackOpen(true)}
+        />
+      ) : (
+        <PilotTopBanner onOpenFeedback={() => setIsFeedbackOpen(true)} onOpenPrivacy={() => setIsPrivacyOpen(true)} />
+      )}
 
       {/* Traditional Signature of Khmer Art Header Strip (Public Homepage Only) */}
 
@@ -675,6 +727,7 @@ export default function App() {
         onClose={closeAuthModal}
         initialTab={authModalTab}
         contextMessage={authContextMessage}
+        onTryDemo={isPrototype ? handleTryAs : undefined}
         initialRole={authInitialRole}
       />
 

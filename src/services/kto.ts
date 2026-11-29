@@ -3,6 +3,7 @@
  * Converts API data into the shapes the existing pages already use (Tutor, Booking),
  * so components don't need to know about the database.
  */
+import { dayDateLabel, timeLabel, phnomPenhHint } from '../utils/time';
 import { apiFetch } from './api';
 import type { Tutor, Booking } from '../data/tutorsData';
 
@@ -74,6 +75,7 @@ interface ApiTutor {
   lessons_taught: number;
   availability: { weekday: number; start_time: string; end_time: string }[];
   reviews: { id: number; rating: number; comment: string; created_at: string; student_name: string }[];
+  booked?: string[];
 }
 
 /** Hourly start times inside each opening-hours range, grouped by weekday in Mon..Sun order. */
@@ -119,6 +121,7 @@ function toTutor(t: ApiTutor): Tutor {
     superTutor: false,
     videoUrl: t.video_url ?? undefined,
     availability: toAvailability(t.availability),
+    booked: t.booked ?? [],
     reviews: t.reviews.map((r) => ({
       id: String(r.id),
       studentName: r.student_name.split(' ')[0],
@@ -156,6 +159,8 @@ export type LessonStatus = 'Upcoming' | 'Completed' | 'Cancelled' | 'Missed';
 
 export interface Lesson extends Omit<Booking, 'status'> {
   apiId: number;
+  /** "9am in Phnom Penh" when the viewer is in another time zone, otherwise empty. */
+  phnomPenhNote: string;
   startsAt: string;
   status: LessonStatus;
   reviewed: boolean;
@@ -174,9 +179,10 @@ function toLesson(b: ApiBooking): Lesson {
     studentName: b.student_name,
     tutorUniversity: '',
     lessonType: b.lesson_type === 'trial' ? 'Trial Lesson (30 min)' : 'Full Lesson (60 min)',
-    // Shown in Phnom Penh time, the same clock tutors set their hours in.
-    date: start.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'Asia/Phnom_Penh' }),
-    timeSlot: `${start.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Phnom_Penh' })} (Phnom Penh)`,
+    // Shown in the viewer's own time zone; Phnom Penh time is added when it differs.
+    date: dayDateLabel(start),
+    timeSlot: timeLabel(start),
+    phnomPenhNote: phnomPenhHint(start),
     price: b.price,
     paymentMethod: 'ABA Pay',
     meetingLink: b.meeting_url ?? '',
@@ -186,11 +192,23 @@ function toLesson(b: ApiBooking): Lesson {
   };
 }
 
-export async function createBooking(input: { tutorId: string; startsAt: string; lessonType: 'trial' | 'standard' }) {
+export type PaymentChoice = 'credit' | 'card' | 'paypal';
+
+export async function createBooking(input: {
+  tutorId: string;
+  startsAt: string;
+  lessonType: 'trial' | 'standard';
+  paymentMethod?: PaymentChoice;
+}) {
   const body = await json<{ booking: ApiBooking; wallet_balance: number }>(
     await apiFetch('/api/student/bookings', {
       method: 'POST',
-      body: JSON.stringify({ tutor_id: Number(input.tutorId), starts_at: input.startsAt, lesson_type: input.lessonType }),
+      body: JSON.stringify({
+        tutor_id: Number(input.tutorId),
+        starts_at: input.startsAt,
+        lesson_type: input.lessonType,
+        payment_method: input.paymentMethod ?? 'credit',
+      }),
     })
   );
   return { lesson: toLesson(body.booking), walletBalance: body.wallet_balance };
@@ -222,7 +240,17 @@ export interface TutorDashboardData {
   lessons: Lesson[];
   availability: { weekday: number; start_time: string; end_time: string }[];
   earnings: { total: number; available: number };
-  profile: { approval_status: string; rejection_reason: string | null } | null;
+  profile: {
+    approval_status: string;
+    rejection_reason: string | null;
+    meeting_url?: string | null;
+    payout_method?: 'ABA' | 'Wing' | 'Bakong' | null;
+    payout_account?: string;
+  } | null;
+}
+
+export async function saveTutorSettings(input: { meeting_url: string; payout_method: string; payout_account: string }) {
+  await json(await apiFetch('/api/tutor/settings', { method: 'PUT', body: JSON.stringify(input) }));
 }
 
 export async function fetchTutorDashboard(): Promise<TutorDashboardData> {

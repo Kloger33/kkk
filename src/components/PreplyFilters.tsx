@@ -146,7 +146,7 @@ export const PreplyFilters: React.FC<PreplyFiltersProps> = ({
             value={timeFilter}
             onChange={(e) => setTimeFilter(e.target.value)}
             className={selectClass}
-            aria-label="Time of day, Phnom Penh time"
+            aria-label="Time of day, your time"
           >
             {TIME_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>{o.label}</option>
@@ -209,7 +209,7 @@ export const PreplyFilters: React.FC<PreplyFiltersProps> = ({
 
             {[
               { label: 'Price', value: priceFilter, set: setPriceFilter, options: PRICE_OPTIONS },
-              { label: 'Time of day (Phnom Penh time)', value: timeFilter, set: setTimeFilter, options: TIME_OPTIONS },
+              { label: 'Time of day (your time)', value: timeFilter, set: setTimeFilter, options: TIME_OPTIONS },
               { label: 'Sort by', value: sortBy, set: setSortBy, options: SORT_OPTIONS },
             ].map((f) => (
               <label key={f.label} className="block">

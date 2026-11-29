@@ -186,6 +186,18 @@ export const MIGRATIONS: Migration[] = [
          GROUP BY tp.user_id`,
     ],
   },
+  {
+    version: 2,
+    name: 'lesson links, teaching experience, card and PayPal payments',
+    statements: [
+      // The tutor's own Zoom or Google Meet link, copied onto each new booking.
+      `ALTER TABLE tutor_profiles ADD COLUMN IF NOT EXISTS meeting_url TEXT`,
+      `ALTER TABLE tutor_profiles ADD COLUMN IF NOT EXISTS teaching_experience TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_method_check`,
+      `ALTER TABLE payments ADD CONSTRAINT payments_method_check
+         CHECK (method IN ('pilot_credit', 'ABA', 'KHQR', 'card', 'paypal'))`,
+    ],
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
