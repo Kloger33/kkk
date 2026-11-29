@@ -33,33 +33,19 @@ async function startServer() {
   const PORT = resolvePort(isProduction);
 
   // 1. Core Middlewares (lightweight, synchronous)
-  app.use(cors());
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: true }));
-
-  // 2. Defer heavy backend & Vite module loading until after port is bound
-  let backendReadyPromise: Promise<import('express').Router> | null = null;
-  const ensureBackendReady = () => {
-    if (!backendReadyPromise) {
-      backendReadyPromise = (async () => {
-        const [{ initDatabase }, { apiRouter }] = await Promise.all([
-          import('./src/server/database'),
-          import('./src/server/routes'),
-        ]);
-        initDatabase();
-        return apiRouter;
-      })().catch((err) => {
-        console.error('Failed to initialize backend/database:', err);
-        process.exit(1);
-      });
+  // 2. The API is the same Express app Vercel runs (api/index.ts), loaded after the port is bound.
+  let apiAppPromise: Promise<import('express').Express> | null = null;
+  const loadApi = () => {
+    if (!apiAppPromise) {
+      apiAppPromise = import('./api/index').then((m) => m.default);
     }
-    return backendReadyPromise;
+    return apiAppPromise;
   };
-
   app.use('/api', async (req, res, next) => {
     try {
-      const apiRouter = await ensureBackendReady();
-      apiRouter(req, res, next);
+      const api = await loadApi();
+      req.url = req.originalUrl; // the API app mounts its routes under /api itself
+      api(req, res, next);
     } catch (err) {
       next(err);
     }
@@ -119,12 +105,12 @@ async function startServer() {
 
   // 4. Bind port immediately so startup health checks pass without delay
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`🚀 Production-Ready Express + SQLite Backend running on http://0.0.0.0:${PORT}`);
+    console.log(`🚀 KhmerTutors Online running on http://0.0.0.0:${PORT}`);
     console.log(`📡 API Endpoints live at http://0.0.0.0:${PORT}/api`);
 
-    // Warm up SQLite/routes and Vite immediately after socket bind
+    // Warm up the API and Vite immediately after socket bind
     setImmediate(() => {
-      void ensureBackendReady();
+      void loadApi();
       if (!isProduction) {
         void ensureViteReady();
       }

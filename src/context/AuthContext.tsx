@@ -59,7 +59,7 @@ interface AuthContextType {
   activeRole: UserRole;
   setActiveRole: (role: UserRole) => void;
   login: (emailOrPhone: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  register: (name: string, email: string, password: string, role: UserRole, phone?: string) => Promise<{ success: boolean; error?: string }>;
+  register: (name: string, email: string, password: string, role: UserRole, phone?: string, inviteCode?: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   switchDemoUser: (userType: 'admin' | 'tutor-approved' | 'tutor-pending' | 'student' | 'dual' | 'logged-out') => void;
   updateWalletBalance: (delta: number) => void;
@@ -343,13 +343,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     email: string, 
     password: string, 
     role: UserRole, 
-    phone?: string
+    phone?: string,
+    inviteCode?: string
   ): Promise<{ success: boolean; error?: string }> => {
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password, role, phone }),
+        body: JSON.stringify({ name, email, password, role, phone, invite_code: inviteCode }),
       });
       const data = await res.json();
 

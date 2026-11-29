@@ -1,32 +1,25 @@
 import express from 'express';
 import cors from 'cors';
-import { initDatabase } from '../src/server/database.js';
-import { apiRouter } from '../src/server/routes.js';
+import { ensureDatabase } from '../src/server/db/setup.js';
+import { apiRouter, apiErrorHandler } from '../src/server/routes.js';
 
+/**
+ * The backend as one Express app. Vercel runs it as a serverless function for /api/*;
+ * server.ts mounts the same app for local development.
+ */
 const app = express();
 
-app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Same-origin in production; other origins only if listed in ALLOWED_ORIGINS (comma-separated).
+const allowed = (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+app.use(cors({ origin: allowed.length ? allowed : false }));
+app.use(express.json({ limit: '200kb' }));
 
-let dbInitialized = false;
-function ensureDatabaseInitialized() {
-  if (!dbInitialized) {
-    initDatabase();
-    dbInitialized = true;
-  }
-}
-
+// Tables and starting data are ensured once per cold start (a single query when nothing changed).
 app.use((_req, _res, next) => {
-  try {
-    ensureDatabaseInitialized();
-    next();
-  } catch (err) {
-    next(err);
-  }
+  ensureDatabase().then(() => next(), next);
 });
 
 app.use('/api', apiRouter);
-app.use('/', apiRouter);
+app.use(apiErrorHandler);
 
 export default app;

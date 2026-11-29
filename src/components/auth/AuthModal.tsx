@@ -130,14 +130,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         // Validate Pilot Invite Code
         if (!inviteCode.trim()) {
-          setErrorMessage('KhmerTutors Online is invite-only during the pilot test. Please enter a valid invite code (e.g. PILOT-STU-01).');
-          setLoading(false);
-          return;
-        }
-
-        const inviteValidation = pilotStore.validateInviteCode(inviteCode, role);
-        if (!inviteValidation.valid) {
-          setErrorMessage(inviteValidation.error || 'Invalid pilot invite code.');
+          setErrorMessage('An invite code is required during the pilot. You can find it in your invitation.');
           setLoading(false);
           return;
         }
@@ -153,10 +146,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           return;
         }
 
-        const res = await register(name, emailOrPhone, password, role);
+        // The server checks the invite code and counts its use.
+        const res = await register(name, emailOrPhone, password, role, undefined, inviteCode.trim());
         if (res.success) {
-          pilotStore.redeemInviteCode(inviteCode);
-          analytics.track('sign_up', { role, inviteCode });
+          analytics.track('sign_up', { role });
           analytics.track('email_verified', { role });
           onClose();
         } else {

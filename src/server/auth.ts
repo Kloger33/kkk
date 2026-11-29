@@ -1,7 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import { userRepo, UserRecord, UserRole } from './database.js';
+import { queryOne } from './db/client.js';
+
+export type UserRole = 'ADMIN' | 'STUDENT' | 'TUTOR';
+export const ALL_ROLES: UserRole[] = ['ADMIN', 'STUDENT', 'TUTOR'];
 
 /**
  * The signing secret must come from the environment in production.
@@ -32,134 +35,101 @@ export interface AuthRequest extends Request {
   user?: AuthenticatedUser;
 }
 
-/**
- * Hash a plain text password using bcrypt
- */
-export async function hashPassword(password: string): Promise<string> {
-  const salt = await bcrypt.genSalt(10);
-  return bcrypt.hash(password, salt);
+export function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, 10);
 }
 
-/**
- * Compare plain text password against stored hash
- */
-export async function comparePassword(password: string, hash: string): Promise<boolean> {
+export function comparePassword(password: string, hash: string): Promise<boolean> {
   return bcrypt.compare(password, hash);
 }
 
-/**
- * Generate a signed JSON Web Token including user roles
- */
-export function generateToken(user: { id: number; email: string; name: string; roles: UserRole[] }): string {
-  return jwt.sign(
-    { 
-      id: user.id, 
-      email: user.email,
-      name: user.name,
-      roles: user.roles 
-    },
-    JWT_SECRET,
-    { expiresIn: JWT_EXPIRES_IN }
-  );
+/** The token only identifies the user; roles and status are re-read from the database on every request. */
+export function generateToken(user: { id: number }): string {
+  return jwt.sign({ id: user.id }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
 }
 
-/**
- * Authentication Middleware
- * Validates JWT from the Authorization header and attaches the user to req.user
- */
-export function authMiddleware(req: AuthRequest, res: Response, next: NextFunction): void {
-  const authHeader = req.headers.authorization;
+/** Loads the user and their current roles. Used by the middleware and by /auth/me. */
+export async function loadAuthUser(id: number): Promise<AuthenticatedUser | undefined> {
+  const row = await queryOne<{ id: number; name: string; email: string; status: string; roles: UserRole[] | null }>(
+    `SELECT u.id, u.name, u.email, u.status,
+            COALESCE(array_agg(r.role ORDER BY r.role) FILTER (WHERE r.role IS NOT NULL), '{}') AS roles
+       FROM users u LEFT JOIN user_roles r ON r.user_id = u.id
+      WHERE u.id = $1
+      GROUP BY u.id`,
+    [id]
+  );
+  if (!row) return undefined;
+  return { ...row, roles: row.roles ?? [] };
+}
 
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).json({
-      success: false,
-      error: 'Authentication required. Missing or malformed Bearer token in Authorization header.',
-    });
+/** Requires a valid Bearer token from an active account. */
+export async function authMiddleware(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
+  const header = req.headers.authorization;
+  if (!header?.startsWith('Bearer ')) {
+    res.status(401).json({ success: false, error: 'Please log in first.' });
     return;
   }
-
-  const token = authHeader.split(' ')[1];
-
+  let id: number;
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as { 
-      id: number; 
-      email: string; 
-      name: string; 
-      roles: UserRole[] 
-    };
-    
-    // Verify that the user still exists in the live database
-    const user = userRepo.findById(decoded.id);
+    id = (jwt.verify(header.slice(7), JWT_SECRET) as { id: number }).id;
+  } catch (err) {
+    const expired = (err as Error).name === 'TokenExpiredError';
+    res.status(401).json({ success: false, error: expired ? 'Your session has expired. Please log in again.' : 'Invalid session.' });
+    return;
+  }
+  try {
+    const user = await loadAuthUser(id);
     if (!user) {
-      res.status(401).json({
-        success: false,
-        error: 'Unauthorized: User account no longer exists in database.',
-      });
+      res.status(401).json({ success: false, error: 'This account no longer exists.' });
       return;
     }
-
-    if (user.status === 'banned') {
-      res.status(403).json({
-        success: false,
-        error: 'Access denied: This account has been banned by an administrator.',
-      });
+    if (user.status !== 'active') {
+      res.status(403).json({ success: false, error: `This account is ${user.status}. Contact support@khmertutors.com.` });
       return;
     }
-
-    let parsedRoles: UserRole[] = ['STUDENT'];
-    try {
-      parsedRoles = JSON.parse(user.roles);
-    } catch {
-      parsedRoles = [user.roles as UserRole];
-    }
-
-    req.user = { 
-      id: user.id, 
-      email: user.email, 
-      name: user.name, 
-      roles: parsedRoles,
-      status: user.status 
-    };
+    req.user = user;
     next();
-  } catch (err: any) {
-    if (err.name === 'TokenExpiredError') {
-      res.status(401).json({
-        success: false,
-        error: 'Unauthorized: Token has expired. Please log in again.',
-      });
-      return;
-    }
-
-    res.status(401).json({
-      success: false,
-      error: 'Unauthorized: Invalid token signature.',
-    });
+  } catch (err) {
+    next(err);
   }
 }
 
-/**
- * Role-Based Access Control (RBAC) Middleware
- * Enforces that user possesses at least one of the required roles
- */
-export function requireRoles(allowedRoles: UserRole[]) {
+/** Allows the request when the user holds at least one of the given roles. */
+export function requireRoles(allowed: UserRole[]) {
   return (req: AuthRequest, res: Response, next: NextFunction): void => {
     if (!req.user) {
-      res.status(401).json({
-        success: false,
-        error: 'Authentication required.',
-      });
+      res.status(401).json({ success: false, error: 'Please log in first.' });
       return;
     }
-
-    const hasPermission = req.user.roles.some((role) => allowedRoles.includes(role));
-    if (!hasPermission) {
-      res.status(403).json({
-        success: false,
-        error: `Forbidden: Access requires one of the following roles: [${allowedRoles.join(', ')}].`,
-      });
+    if (!req.user.roles.some((r) => allowed.includes(r))) {
+      res.status(403).json({ success: false, error: `This needs one of these roles: ${allowed.join(', ')}.` });
       return;
     }
+    next();
+  };
+}
 
+/**
+ * Small per-process limit on repeated attempts (e.g. 10 logins per 15 minutes per IP).
+ * Serverless instances each keep their own count, so this slows down guessing rather than
+ * stopping it completely.
+ */
+export function rateLimit(max: number, windowMs: number) {
+  const hits = new Map<string, { count: number; reset: number }>();
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const key = (req.headers['x-forwarded-for'] as string)?.split(',')[0].trim() || req.ip || 'unknown';
+    const now = Date.now();
+    const entry = hits.get(key);
+    if (!entry || entry.reset < now) {
+      hits.set(key, { count: 1, reset: now + windowMs });
+      next();
+      return;
+    }
+    entry.count += 1;
+    if (entry.count > max) {
+      res.status(429).json({ success: false, error: 'Too many attempts. Please wait a few minutes and try again.' });
+      return;
+    }
     next();
   };
 }
