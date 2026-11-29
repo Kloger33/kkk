@@ -140,7 +140,7 @@ export const PreplyNavbar: React.FC<PreplyNavbarProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md">
+      <header className="sticky top-0 z-40 w-full bg-white border-b border-[#E3E8F0]">
         <div className="h-[60px] lg:h-[68px]">
         <div className="max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 h-full flex items-center justify-between gap-3 lg:gap-6">
           {/* LEFT: Logo & Role Marker */}
@@ -566,7 +566,6 @@ export const PreplyNavbar: React.FC<PreplyNavbarProps> = ({
           </div>
         </div>
       </div>
-        <div className="krama-band" aria-hidden="true" />
       </header>
 
       {/* MOBILE SLIDE-IN DRAWER (<1024px) */}

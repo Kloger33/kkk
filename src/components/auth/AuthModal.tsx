@@ -181,7 +181,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         
         {/* LEFT PANE: the same voice as the home page — a Khmer word, then plain facts */}
         <div className="hidden md:flex md:w-5/12 bg-[#172033] text-white flex-col shrink-0">
-          <div className="krama-band" aria-hidden="true" />
           {welcomePhoto && (
             <img src={welcomePhoto} alt="" className="w-full h-44 object-cover" />
           )}

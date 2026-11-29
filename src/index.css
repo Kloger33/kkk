@@ -160,19 +160,10 @@
   font-weight: 400;
 }
 
-/* Krama: the blue-and-white checked Cambodian scarf, as a thin band under the header. */
-.krama-band {
-  height: 12px;
-  background-color: #fff;
-  background-image:
-    linear-gradient(90deg, rgba(36, 69, 200, 0.5) 50%, transparent 50%),
-    linear-gradient(0deg, rgba(36, 69, 200, 0.5) 50%, transparent 50%);
-  background-size: 12px 12px, 12px 12px;
-}
-
 /* Active nav item: an underline, not a pill. */
 .nav-active {
-  box-shadow: inset 0 -2px 0 var(--kto-blue);
+  /* 2px underline that covers the header's hairline, without moving the text */
+  box-shadow: inset 0 -1px 0 var(--kto-blue), 0 1px 0 var(--kto-blue);
 }
 
 /* Lined paper for the phrase list in the hero. */
