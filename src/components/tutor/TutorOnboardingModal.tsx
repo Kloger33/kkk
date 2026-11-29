@@ -90,33 +90,31 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
   };
 
   const stepTitles = [
-    'Basic Info & University',
-    'Focus Areas',
-    'Bio & Teaching Style',
-    'Profile Photo & Intro Video',
-    'Hourly & Trial Rates',
-    'Availability Slots',
-    'Student ID Verification',
+    'Your university',
+    'What you can teach',
+    'About you',
+    'Photo and video',
+    'Your prices',
+    'Your hours',
+    'Student ID',
   ];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
-      <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl border border-slate-200 space-y-6 animate-in zoom-in-95 max-h-[92vh] overflow-y-auto">
+      <div className="bg-white rounded-[14px] max-w-2xl w-full p-6 sm:p-8 shadow-2xl border border-[#DCE3EE] space-y-6 animate-in zoom-in-95 max-h-[92vh] overflow-y-auto">
         
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-slate-100">
           <div>
-            <div className="flex items-center gap-2 text-teal-700 text-xs font-bold uppercase tracking-wider mb-1">
-              <GraduationCap className="w-4 h-4" />
-              <span>Step {step} of {totalSteps}: {stepTitles[step - 1]}</span>
-            </div>
-            <h2 className="text-xl font-extrabold text-slate-900">
-              Tutor Application & Verification
-            </h2>
+            <p className="text-[15px] text-[#545B70] tabular-nums">
+              Step {step} of {totalSteps}
+            </p>
+            <h2 className="text-2xl font-bold text-[#172033]">{stepTitles[step - 1]}</h2>
           </div>
           <button 
             onClick={onClose}
-            className="p-1 rounded-full text-slate-400 hover:text-slate-600 transition-colors"
+            className="-mr-2 w-10 h-10 rounded-[10px] flex items-center justify-center text-[#545B70] hover:text-[#172033] hover:bg-[#EEF2F7] transition-colors"
+            aria-label="Close"
           >
             <X className="w-5 h-5" />
           </button>
@@ -124,9 +122,9 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
 
         {/* Progress Bar */}
         <div>
-          <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+          <div className="w-full h-1.5 rounded-full bg-[#EEF2F7] overflow-hidden">
             <div 
-              className="h-full bg-teal-600 transition-all duration-300 rounded-full" 
+              className="h-full bg-[#2445C8] transition-all duration-300 rounded-full" 
               style={{ width: `${(step / totalSteps) * 100}%` }}
             />
           </div>
@@ -142,7 +140,7 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
               <select
                 value={university}
                 onChange={(e) => setUniversity(e.target.value)}
-                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 focus:outline-hidden"
+                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-[10px] text-sm focus:ring-2 focus:ring-[#2445C8] focus:outline-hidden"
               >
                 <option value="Royal University of Phnom Penh (RUPP)">Royal University of Phnom Penh (RUPP)</option>
                 <option value="Institute of Technology of Cambodia (ITC)">Institute of Technology of Cambodia (ITC)</option>
@@ -163,7 +161,7 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
                   value={major}
                   onChange={(e) => setMajor(e.target.value)}
                   placeholder="e.g. Khmer Linguistics, English, Tourism"
-                  className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 focus:outline-hidden"
+                  className="w-full px-3.5 py-2.5 border border-slate-300 rounded-[10px] text-sm focus:ring-2 focus:ring-[#2445C8] focus:outline-hidden"
                 />
               </div>
 
@@ -174,7 +172,7 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
                 <select
                   value={year}
                   onChange={(e) => setYear(e.target.value)}
-                  className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 focus:outline-hidden"
+                  className="w-full px-3.5 py-2.5 border border-slate-300 rounded-[10px] text-sm focus:ring-2 focus:ring-[#2445C8] focus:outline-hidden"
                 >
                   <option value="Year 1">Year 1 (Freshman)</option>
                   <option value="Year 2">Year 2 (Sophomore)</option>
@@ -185,12 +183,9 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
               </div>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-teal-50/60 border border-teal-100 flex items-start gap-2.5 text-xs text-teal-900">
-              <ShieldCheck className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
-              <div>
-                We strictly verify university student credentials to ensure expat learners receive authentic, enthusiastic peer guidance at affordable micro-rates.
-              </div>
-            </div>
+            <p className="text-[15px] leading-relaxed text-[#545B70]">
+              We check every tutor's student ID before their profile goes live, so learners know who they are booking.
+            </p>
           </div>
         )}
 
@@ -216,14 +211,14 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
                       key={tag}
                       type="button"
                       onClick={() => toggleFocus(tag)}
-                      className={`p-3 rounded-xl border text-xs font-bold text-left flex items-center justify-between transition-all ${
+                      className={`p-3 rounded-[10px] border text-xs font-bold text-left flex items-center justify-between transition-all ${
                         active
-                          ? 'bg-teal-50 border-teal-500 text-teal-900 shadow-2xs'
+                          ? 'bg-[#2445C8]/5 border-[#2445C8] text-[#2445C8] shadow-2xs'
                           : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
                       }`}
                     >
                       <span>{tag}</span>
-                      {active && <Check className="w-4 h-4 text-teal-600" />}
+                      {active && <Check className="w-4 h-4 text-[#2445C8]" />}
                     </button>
                   );
                 })}
@@ -244,9 +239,9 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
                 placeholder="Introduce yourself, your conversational exercises, and why you love teaching foreigners..."
-                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 focus:outline-hidden"
+                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-[10px] text-sm focus:ring-2 focus:ring-[#2445C8] focus:outline-hidden"
               />
-              <span className="text-[11px] text-slate-400 mt-1 block">
+              <span className="text-[13px] text-slate-400 mt-1 block">
                 Recommended: Mention your English proficiency level and favorite topics (food, markets, culture).
               </span>
             </div>
@@ -264,17 +259,17 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
                 type="text"
                 value={videoUrl}
                 onChange={(e) => setVideoUrl(e.target.value)}
-                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 focus:outline-hidden"
+                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-[10px] text-sm focus:ring-2 focus:ring-[#2445C8] focus:outline-hidden"
               />
-              <span className="text-[11px] text-slate-400 mt-1 block">
+              <span className="text-[13px] text-slate-400 mt-1 block">
                 A short 1-minute video greeting in English and Khmer boosts trial bookings by 4x.
               </span>
             </div>
 
-            <div className="border-2 border-dashed border-slate-200 rounded-2xl p-6 text-center">
-              <Video className="w-8 h-8 text-teal-600 mx-auto mb-2" />
+            <div className="border-2 border-dashed border-slate-200 rounded-[14px] p-6 text-center">
+              <Video className="w-8 h-8 text-[#2445C8] mx-auto mb-2" />
               <div className="text-xs font-bold text-slate-800">Video greeting sample verified</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">Format: 1080p MP4 or YouTube unlisted preview</div>
+              <div className="text-[13px] text-slate-400 mt-0.5">Format: 1080p MP4 or YouTube unlisted preview</div>
             </div>
           </div>
         )}
@@ -296,10 +291,10 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
                     step="0.5"
                     value={trialPrice}
                     onChange={(e) => setTrialPrice(Number(e.target.value))}
-                    className="w-full pl-8 pr-4 py-2 border border-slate-300 rounded-xl font-bold text-sm focus:ring-2 focus:ring-teal-500 focus:outline-hidden"
+                    className="w-full pl-8 pr-4 py-2 border border-slate-300 rounded-[10px] font-bold text-sm focus:ring-2 focus:ring-[#2445C8] focus:outline-hidden"
                   />
                 </div>
-                <span className="text-[10px] text-slate-400 mt-1 block">Market standard: $3.00 – $4.00</span>
+                <span className="text-xs text-slate-400 mt-1 block">Market standard: $3.00 – $4.00</span>
               </div>
 
               <div>
@@ -315,10 +310,10 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
                     step="0.5"
                     value={hourlyPrice}
                     onChange={(e) => setHourlyPrice(Number(e.target.value))}
-                    className="w-full pl-8 pr-4 py-2 border border-slate-300 rounded-xl font-bold text-sm focus:ring-2 focus:ring-teal-500 focus:outline-hidden"
+                    className="w-full pl-8 pr-4 py-2 border border-slate-300 rounded-[10px] font-bold text-sm focus:ring-2 focus:ring-[#2445C8] focus:outline-hidden"
                   />
                 </div>
-                <span className="text-[10px] text-slate-400 mt-1 block">Market standard: $7.00 – $10.00</span>
+                <span className="text-xs text-slate-400 mt-1 block">Market standard: $7.00 – $10.00</span>
               </div>
             </div>
           </div>
@@ -332,9 +327,9 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
               {['Weekday Mornings (8am-12pm)', 'Weekday Afternoons (1pm-5pm)', 'Weekday Evenings (6pm-9pm)', 'Saturday All Day', 'Sunday Afternoons'].map((slot, idx) => (
-                <div key={idx} className="p-2.5 rounded-xl border border-teal-500 bg-teal-50/50 text-teal-900 font-bold flex items-center justify-between">
+                <div key={idx} className="p-2.5 rounded-[10px] border border-[#2445C8] bg-[#2445C8]/5/50 text-[#2445C8] font-bold flex items-center justify-between">
                   <span>{slot}</span>
-                  <Check className="w-3.5 h-3.5 text-teal-600" />
+                  <Check className="w-3.5 h-3.5 text-[#2445C8]" />
                 </div>
               ))}
             </div>
@@ -344,7 +339,7 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
         {/* STEP 7: Student ID Verification */}
         {step === 7 && (
           <div className="space-y-4">
-            <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
+            <div className="p-4 rounded-[14px] bg-amber-50/80 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <div>
                 <strong>Final Step: University ID Proof.</strong> Upload a photo of your valid student ID card or enrollment letter. Our Admin team manually validates every card before activating your profile.
@@ -353,23 +348,23 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
 
             <div 
               onClick={() => setStudentIdUploaded(true)}
-              className={`border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition-colors ${
+              className={`border-2 border-dashed rounded-[14px] p-6 text-center cursor-pointer transition-colors ${
                 studentIdUploaded 
                   ? 'border-emerald-500 bg-emerald-50/40 text-emerald-900' 
-                  : 'border-slate-300 hover:border-teal-500 bg-slate-50 text-slate-700'
+                  : 'border-slate-300 hover:border-[#2445C8] bg-slate-50 text-slate-700'
               }`}
             >
               {studentIdUploaded ? (
                 <div>
                   <FileCheck className="w-8 h-8 text-emerald-600 mx-auto mb-2" />
                   <div className="font-bold text-sm">Student_ID_RUPP_KeoSreynoch.jpg (Uploaded)</div>
-                  <div className="text-[11px] text-emerald-700 mt-0.5">Click to replace file</div>
+                  <div className="text-[13px] text-emerald-700 mt-0.5">Click to replace file</div>
                 </div>
               ) : (
                 <div>
                   <Upload className="w-8 h-8 text-slate-400 mx-auto mb-2" />
                   <div className="font-bold text-sm">Click to upload Student ID Card</div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">PNG, JPG, or PDF up to 10MB</div>
+                  <div className="text-[13px] text-slate-400 mt-0.5">PNG, JPG, or PDF up to 10MB</div>
                 </div>
               )}
             </div>
@@ -381,7 +376,7 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
           {step > 1 ? (
             <button
               onClick={handleBack}
-              className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 flex items-center gap-1.5 transition-colors"
+              className="px-4 py-2 rounded-[10px] text-xs font-bold text-slate-600 hover:bg-slate-100 flex items-center gap-1.5 transition-colors"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Back</span>
@@ -393,10 +388,9 @@ export const TutorOnboardingModal: React.FC<TutorOnboardingModalProps> = ({
           <button
             onClick={handleNext}
             disabled={isSubmitting}
-            className="px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs flex items-center gap-2 shadow-sm transition-all hover:scale-[1.02]"
+            className="px-6 py-2.5 rounded-[10px] bg-[#2445C8] hover:bg-[#2445C8] text-white font-bold text-xs flex items-center gap-2 shadow-sm transition-all hover:scale-[1.02]"
           >
             <span>{step === totalSteps ? 'Submit for Admin Approval' : 'Continue'}</span>
-            <ArrowRight className="w-4 h-4" />
           </button>
         </div>
 

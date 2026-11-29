@@ -252,21 +252,14 @@ export const PilotFeedbackModal: React.FC<PilotFeedbackModalProps> = ({
 
 export const FloatingFeedbackButton: React.FC<{ onOpen: () => void }> = ({ onOpen }) => {
   return (
-    <div className="fixed bottom-6 right-6 z-40 group">
+    <div className="fixed bottom-5 right-5 z-40">
+      {/* A plain, labelled button: says what it does, no icon puzzle */}
       <button
         onClick={onOpen}
-        className="w-12 h-12 rounded-full bg-teal-700 hover:bg-teal-800 active:bg-teal-900 text-white shadow-lg hover:shadow-xl border border-teal-500/30 flex items-center justify-center transition-all duration-150 hover:scale-105 active:scale-95 cursor-pointer focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:outline-none relative"
-        title="Pilot Feedback & Bug Report"
-        aria-label="Send Pilot Feedback"
+        className="h-11 px-4 rounded-[10px] bg-[#172033] hover:bg-[#25304A] text-white text-[15px] font-semibold shadow-[0_6px_20px_rgba(23,32,51,0.18)] transition-colors cursor-pointer"
       >
-        <div className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-amber-400 border border-teal-800" />
-        <MessageSquarePlus className="w-5 h-5 text-amber-300 stroke-[2]" />
+        Feedback
       </button>
-
-      {/* Hover Tooltip */}
-      <div className="hidden group-hover:block absolute right-14 top-1/2 -translate-y-1/2 bg-slate-900 text-white text-[11px] font-semibold px-2.5 py-1 rounded-lg shadow-md whitespace-nowrap pointer-events-none border border-slate-800 animate-in fade-in duration-100">
-        Pilot Feedback
-      </div>
     </div>
   );
 };

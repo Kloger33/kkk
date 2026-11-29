@@ -103,6 +103,7 @@ export default function App() {
   // Auth & Onboarding Modals
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<'login' | 'signup'>('login');
+  const [authInitialRole, setAuthInitialRole] = useState<'STUDENT' | 'TUTOR'>('STUDENT');
   const [authContextMessage, setAuthContextMessage] = useState<{ signup: string; login: string } | null>(null);
   // A booking the visitor started before logging in; resumed once they are signed in.
   const [pendingBooking, setPendingBooking] = useState<{ tutor: Tutor; day?: string; slot?: string } | null>(null);
@@ -201,6 +202,7 @@ export default function App() {
   const closeAuthModal = useCallback(() => {
     setIsAuthModalOpen(false);
     setAuthContextMessage(null);
+    setAuthInitialRole('STUDENT');
   }, []);
 
   const handlePreviewTutor = (tutor: Tutor) => {
@@ -616,6 +618,7 @@ export default function App() {
           <TeachLandingView
             onApplyToTeach={() => {
               if (!isAuthenticated) {
+                setAuthInitialRole('TUTOR');
                 setAuthModalTab('signup');
                 setIsAuthModalOpen(true);
               } else {
@@ -627,38 +630,36 @@ export default function App() {
         )}
       </main>
 
-      {/* Clean Footer */}
-      <footer className="bg-white border-t border-slate-200 text-slate-500 py-8 sm:py-10 text-xs">
-        <div className="max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+      {/* Footer: plain links, honest one-line description */}
+      <footer className="bg-white border-t border-[#E6EBF3] text-[#545B70] text-[15px]">
+        <div className="max-w-[1200px] w-full mx-auto px-5 sm:px-8 py-10 grid gap-8 sm:grid-cols-[1fr_auto] items-start">
+          <div className="max-w-[46ch]">
             <div className="flex items-center gap-2.5">
-              <img
-                src="/assets/logo_kto_new.png"
-                alt="KhmerTutors Online Logo"
-                className="h-9 w-auto object-contain"
-              />
-              <span className="font-display font-extrabold text-[#172033] text-sm">
-                KhmerTutors Online
-              </span>
-              <span className="text-slate-300">·</span>
-              <span className="text-slate-500">Cambodia's 1-on-1 Micro-Tutoring Platform</span>
+              <img src="/assets/logo_kto_new.png" alt="" className="h-8 w-auto object-contain" />
+              <span className="font-semibold text-[#172033]">KhmerTutors Online</span>
             </div>
-            <div className="flex flex-wrap items-center gap-4">
-              <a
-                href="mailto:support@khmertutors.com"
-                className="text-[#172033] hover:text-[#2445C8] flex items-center gap-1 font-semibold"
-              >
-                <Mail className="w-3.5 h-3.5 text-[#2445C8]" />
-                <span>support@khmertutors.com</span>
-              </a>
-            </div>
+            <p className="mt-3 leading-relaxed">
+              One-on-one Khmer lessons with Cambodian university students. A pilot project based in Phnom Penh.
+              Payments are simulated during the pilot.
+            </p>
           </div>
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-slate-500 border-t border-slate-100 pt-4">
-            <span>KhmerTutors Online Pilot · Phnom Penh, Cambodia</span>
-            <span>
-              Student Checkout: ABA Pay · KHQR (Bakong) · Card | Tutor Payouts: ABA · Wing
-            </span>
-          </div>
+          <nav aria-label="Footer" className="flex flex-col gap-2.5">
+            <button onClick={() => setActiveView('browse')} className="text-left text-[#172033] hover:text-[#2445C8] cursor-pointer">
+              Find a tutor
+            </button>
+            <button onClick={() => setActiveView('curriculum')} className="text-left text-[#172033] hover:text-[#2445C8] cursor-pointer">
+              Curriculum
+            </button>
+            <button onClick={() => setActiveView('teach')} className="text-left text-[#172033] hover:text-[#2445C8] cursor-pointer">
+              Teach Khmer
+            </button>
+            <a href="mailto:support@khmertutors.com" className="text-[#172033] hover:text-[#2445C8]">
+              support@khmertutors.com
+            </a>
+          </nav>
+        </div>
+        <div className="border-t border-[#E6EBF3]">
+          <p className="max-w-[1200px] mx-auto px-5 sm:px-8 py-4 text-sm">© 2026 KhmerTutors Online, Phnom Penh, Cambodia</p>
         </div>
       </footer>
 
@@ -667,6 +668,7 @@ export default function App() {
         onClose={closeAuthModal}
         initialTab={authModalTab}
         contextMessage={authContextMessage}
+        initialRole={authInitialRole}
       />
 
       <TutorOnboardingModal

@@ -696,8 +696,8 @@ export const PreplyNavbar: React.FC<PreplyNavbarProps> = ({
                   <button
                     onClick={() => {
                       setMobileDrawerOpen(false);
-                      if (onOpenTutorOnboarding) onOpenTutorOnboarding();
-                      else setActiveView('teach');
+                      // Same as desktop: show the Teach page first; the application starts from there.
+                      setActiveView('teach');
                     }}
                     className="w-full h-11 rounded-xl bg-[#F2B23A]/20 text-[#172033] font-bold text-xs"
                   >

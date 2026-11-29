@@ -29,6 +29,8 @@ interface AuthModalProps {
   initialTab?: 'login' | 'signup';
   /** Why the dialog opened, worded for each tab. */
   contextMessage?: { signup: string; login: string } | null;
+  /** Pre-select "Teach Khmer" when the visitor came from the tutor page. */
+  initialRole?: 'STUDENT' | 'TUTOR';
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -36,6 +38,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onClose,
   initialTab = 'login',
   contextMessage = null,
+  initialRole = 'STUDENT',
 }) => {
   const { login, register, switchDemoUser } = useAuth();
 
@@ -70,10 +73,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
+      setRole(initialRole);
       setErrorMessage(null);
       setSuccessMessage(null);
     }
-  }, [isOpen, initialTab]);
+  }, [isOpen, initialTab, initialRole]);
 
   useEffect(() => {
     if (!isOpen) return;
