@@ -200,6 +200,13 @@ const DEMO_REVIEWS: [string, string, number, string, number][] = [
   ['tom.becker@nomad.dev', 'vannak.pich@rupp.edu.kh', 5, 'Great for a beginner. Explains in simple English.', 3],
 ];
 
+/** Every sample account's email (lower case). */
+export const SAMPLE_EMAILS: string[] = [
+  DEMO_LOGINS.admin.email,
+  ...DEMO_TUTORS.map((t) => t.email),
+  ...DEMO_LEARNERS.map((l) => l.email),
+];
+
 async function seedDemoData() {
   // Claim the job: only the server whose insert succeeds loads the sample data.
   const claimed = await queryOne(`INSERT INTO app_flags (key) VALUES ('sample_data') ON CONFLICT DO NOTHING RETURNING key`);
@@ -304,4 +311,26 @@ async function seedDemoData() {
     ]
   );
   console.log('[DB] Sample data added (development, preview or research prototype).');
+}
+
+/**
+ * Research prototype: put the sample accounts back to their starting state.
+ * Removes everything linked to the sample accounts (lessons, payments, messages, reviews, payouts),
+ * including lessons that real testers booked with sample tutors, then loads the sample data again.
+ * Accounts that real testers created themselves are kept.
+ */
+export async function resetSampleData(): Promise<{ removedUsers: number }> {
+  const rows = await query<{ id: number }>(`SELECT id FROM users WHERE lower(email) = ANY($1::text[])`, [SAMPLE_EMAILS]);
+  const ids = rows.map((r) => r.id);
+  if (ids.length) {
+    const touched = `SELECT id FROM bookings WHERE student_id = ANY($1::int[]) OR tutor_id = ANY($1::int[])`;
+    await query(`DELETE FROM payments WHERE user_id = ANY($1::int[]) OR booking_id IN (${touched})`, [ids]);
+    await query(`DELETE FROM payouts WHERE tutor_id = ANY($1::int[])`, [ids]);
+    await query(`DELETE FROM bookings WHERE student_id = ANY($1::int[]) OR tutor_id = ANY($1::int[])`, [ids]);
+    await query(`DELETE FROM users WHERE id = ANY($1::int[])`, [ids]);
+  }
+  await query(`DELETE FROM app_flags WHERE key = 'sample_data'`);
+  await seedDemoData();
+  console.log(`[DB] Sample data reset (${ids.length} sample accounts reloaded).`);
+  return { removedUsers: ids.length };
 }

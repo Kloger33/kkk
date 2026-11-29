@@ -25,6 +25,7 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { usePrototype, DEMO_ACCOUNTS } from '../../context/PrototypeContext';
 import {
   INITIAL_TRANSLATION_NAMESPACES,
   TranslationNamespace,
@@ -75,7 +76,26 @@ interface PayoutRow {
 }
 
 export const AdminPortalView: React.FC = () => {
-  const { showToast, updateTutorApproval } = useAuth();
+  const { showToast, updateTutorApproval, user } = useAuth();
+  const isPrototype = usePrototype();
+  const isSampleAdmin = isPrototype && user?.email?.toLowerCase() === DEMO_ACCOUNTS.admin.email;
+  const [resetting, setResetting] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const resetSample = async () => {
+    setResetting(true);
+    try {
+      const res = await apiFetch('/api/admin/sample-data/reset', { method: 'POST' });
+      const body = await res.json();
+      if (!res.ok || !body.success) throw new Error(body.error || 'Reset failed.');
+      showToast('Sample data is back to the start.');
+      setConfirmReset(false);
+      void loadAdminData();
+    } catch (e) {
+      showToast((e as Error).message);
+    } finally {
+      setResetting(false);
+    }
+  };
   const { t } = useLanguage();
 
   const [activeTab, setActiveTab] = useState<
@@ -469,6 +489,41 @@ export const AdminPortalView: React.FC = () => {
 
       {/* MAIN ADMIN WORKSPACE */}
       <main className="flex-1 min-w-0 p-5 sm:p-8 max-w-6xl space-y-6">
+        {isSampleAdmin && (
+          <div className="rounded-[10px] border border-[#F2B23A]/60 bg-[#FFF8E8] px-4 py-3 text-[15px] leading-relaxed text-[#5C4100]">
+            <strong className="font-semibold">Sample admin.</strong> You can approve or reject sample tutors and look
+            around. Suspending people, changing roles and invite codes are turned off, and real sign-ups are hidden.
+          </div>
+        )}
+        {isPrototype && !isSampleAdmin && (
+          <div className="rounded-[10px] border border-[#DCE3EE] bg-white px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
+            <p className="text-[15px] text-[#172033] flex-1">
+              <strong className="font-semibold">Research prototype.</strong> Sample data resets every night at 3am
+              Phnom Penh time. Reset it now before a test session.
+            </p>
+            {confirmReset ? (
+              <span className="flex items-center gap-2">
+                <button
+                  onClick={resetSample}
+                  disabled={resetting}
+                  className="h-10 px-4 rounded-[10px] bg-[#B42318] text-white text-[15px] font-semibold disabled:opacity-60 cursor-pointer"
+                >
+                  {resetting ? 'Resetting…' : 'Yes, reset'}
+                </button>
+                <button onClick={() => setConfirmReset(false)} className="h-10 px-3 text-[15px] text-[#545B70] cursor-pointer">
+                  Keep
+                </button>
+              </span>
+            ) : (
+              <button
+                onClick={() => setConfirmReset(true)}
+                className="h-10 px-4 rounded-[10px] border border-[#DCE3EE] text-[15px] text-[#172033] hover:bg-[#EEF2F7] cursor-pointer"
+              >
+                Reset sample data
+              </button>
+            )}
+          </div>
+        )}
         {/* ========================================================
             1. APPROVAL QUEUE (Student ID + Playable Voice Note)
            ======================================================== */}
@@ -480,7 +535,7 @@ export const AdminPortalView: React.FC = () => {
                   Tutor Application Approval Queue
                 </h1>
                 <p className="text-xs text-slate-600 mt-1">
-                  Inspect each applicant's university student ID and listen to their spoken Khmer/English voice note before approving.
+                  Check each applicant's student ID and talk with them briefly before approving.
                 </p>
               </div>
               <span className="self-start sm:self-auto text-xs bg-white border border-slate-200 px-3 py-1 rounded-full text-[#172033] font-mono font-bold">

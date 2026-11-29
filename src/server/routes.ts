@@ -13,7 +13,7 @@
  */
 import { Router, Request, Response, NextFunction } from 'express';
 import { query, queryOne, databaseName } from './db/client.js';
-import { isPrototype } from './db/setup.js';
+import { isPrototype, DEMO_LOGINS, SAMPLE_EMAILS, resetSampleData } from './db/setup.js';
 import {
   authMiddleware,
   requireRoles,
@@ -812,6 +812,31 @@ apiRouter.post(
 
 const admin = [authMiddleware, requireRoles(['ADMIN'])];
 
+// ----- the public sample admin of the research prototype -----
+// Testers can log in as this admin with a public password, so it may only look at and approve
+// sample accounts. It cannot suspend people, change roles, see real sign-ups or manage invite codes.
+
+function isSampleAdmin(req: Request): boolean {
+  return isPrototype() && (req as any).user?.email?.toLowerCase() === DEMO_LOGINS.admin.email;
+}
+
+/** null = no limit; otherwise only these emails are visible. */
+function sampleScope(req: Request): string[] | null {
+  return isSampleAdmin(req) ? SAMPLE_EMAILS : null;
+}
+
+function blockSampleAdmin(req: Request) {
+  if (isSampleAdmin(req)) {
+    fail(403, "The sample admin account can't do this. It can approve sample tutors and look around. Use your own admin account for this.");
+  }
+}
+
+async function requireSampleUser(req: Request, userId: number) {
+  if (!isSampleAdmin(req)) return;
+  const u = await queryOne<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [userId]);
+  if (!u || !SAMPLE_EMAILS.includes(u.email.toLowerCase())) fail(403, 'The sample admin account can only manage sample accounts.');
+}
+
 apiRouter.get(
   '/admin/stats',
   ...admin,
@@ -848,10 +873,11 @@ apiRouter.get(
          FROM users u
          LEFT JOIN user_roles r ON r.user_id = u.id
          LEFT JOIN tutor_profiles tp ON tp.user_id = u.id
+        WHERE $2::text[] IS NULL OR lower(u.email) = ANY($2::text[])
         GROUP BY u.id, tp.approval_status
        HAVING $1::text IS NULL OR $1 = ANY(array_agg(r.role))
         ORDER BY u.created_at DESC`,
-      [role]
+      [role, sampleScope(req)]
     );
     res.json({ success: true, users: rows });
   })
@@ -863,6 +889,7 @@ apiRouter.post(
   ah(async (req, res) => {
     const id = idParam(req.params.id);
     const status = String(req.body.status);
+    blockSampleAdmin(req);
     if (!['active', 'suspended', 'banned'].includes(status)) fail(400, "Status must be 'active', 'suspended' or 'banned'.");
     if (id === req.user!.id) fail(400, "You can't change your own status.");
     const row = await queryOne(`UPDATE users SET status = $2, updated_at = now() WHERE id = $1 RETURNING id`, [id, status]);
@@ -874,6 +901,7 @@ apiRouter.post(
 
 /** Set a user's roles: { roles: ['STUDENT', 'TUTOR'] }. Creates the matching profiles. */
 const setRoles = ah(async (req, res) => {
+  blockSampleAdmin(req);
   const id = idParam(req.params.id);
   const roles = (Array.isArray(req.body.roles) ? req.body.roles : []).map((r: unknown) => String(r).toUpperCase());
   if (!roles.length || roles.some((r: string) => !ALL_ROLES.includes(r as UserRole))) {
@@ -894,11 +922,13 @@ apiRouter.post('/admin/users/:id/roles', ...admin, setRoles);
 apiRouter.get(
   '/admin/tutors/pending',
   ...admin,
-  ah(async (_req, res) => {
+  ah(async (req, res) => {
     const rows = await query<any>(
       `SELECT u.id, u.name, u.email, u.created_at, tp.*
          FROM tutor_profiles tp JOIN users u ON u.id = tp.user_id
-        WHERE tp.approval_status = 'pending' ORDER BY tp.updated_at`
+        WHERE tp.approval_status = 'pending' AND ($1::text[] IS NULL OR lower(u.email) = ANY($1::text[]))
+        ORDER BY tp.updated_at`,
+      [sampleScope(req)]
     );
     const out = rows.map((r) => ({ id: r.id, user_id: r.id, name: r.name, email: r.email, created_at: r.created_at, ...tutorDto(r) }));
     res.json({ success: true, pending: out, tutors: out });
@@ -914,6 +944,7 @@ apiRouter.post(
     const status =
       req.body.status ?? (req.body.action === 'approve' ? 'approved' : req.body.action === 'reject' ? 'rejected' : undefined);
     if (status !== 'approved' && status !== 'rejected') fail(400, "Provide status 'approved' or 'rejected'.");
+    await requireSampleUser(req, id);
     const reason = typeof req.body.reason === 'string' ? req.body.reason.slice(0, 500) : null;
     const row = await queryOne(
       `UPDATE tutor_profiles SET approval_status = $2, rejection_reason = $3,
@@ -931,8 +962,13 @@ apiRouter.post(
 apiRouter.get(
   '/admin/bookings',
   ...admin,
-  ah(async (_req, res) => {
-    const rows = await query<any>(`${BOOKING_SELECT} ORDER BY b.starts_at DESC LIMIT 500`);
+  ah(async (req, res) => {
+    const rows = await query<any>(
+      `${BOOKING_SELECT}
+        WHERE $1::text[] IS NULL OR lower(su.email) = ANY($1::text[]) OR lower(tu.email) = ANY($1::text[])
+        ORDER BY b.starts_at DESC LIMIT 500`,
+      [sampleScope(req)]
+    );
     res.json({ success: true, bookings: rows.map(bookingDto) });
   })
 );
@@ -943,6 +979,8 @@ apiRouter.post(
   ah(async (req, res) => {
     const id = idParam(req.params.id);
     const hidden = req.body.hidden !== false;
+    const owner = await queryOne<{ tutor_id: number }>(`SELECT b.tutor_id FROM reviews r JOIN bookings b ON b.id = r.booking_id WHERE r.id = $1`, [id]);
+    if (owner) await requireSampleUser(req, owner.tutor_id);
     const row = await queryOne(`UPDATE reviews SET hidden = $2 WHERE id = $1 RETURNING id`, [id, hidden]);
     if (!row) fail(404, 'Review not found.');
     await audit(req.user!.id, hidden ? 'review.hide' : 'review.show', 'review', id);
@@ -953,9 +991,12 @@ apiRouter.post(
 apiRouter.get(
   '/admin/payouts',
   ...admin,
-  ah(async (_req, res) => {
+  ah(async (req, res) => {
     const rows = await query<any>(
-      `SELECT p.*, u.name AS tutor_name FROM payouts p JOIN users u ON u.id = p.tutor_id ORDER BY p.created_at DESC`
+      `SELECT p.*, u.name AS tutor_name FROM payouts p JOIN users u ON u.id = p.tutor_id
+        WHERE $1::text[] IS NULL OR lower(u.email) = ANY($1::text[])
+        ORDER BY p.created_at DESC`,
+      [sampleScope(req)]
     );
     res.json({ success: true, payouts: rows.map((p) => ({ ...p, amount: dollars(p.amount_cents) })) });
   })
@@ -968,6 +1009,8 @@ apiRouter.post(
     const id = idParam(req.params.id);
     const status = String(req.body.status);
     if (!['paid', 'rejected'].includes(status)) fail(400, "Status must be 'paid' or 'rejected'.");
+    const payout = await queryOne<{ tutor_id: number }>(`SELECT tutor_id FROM payouts WHERE id = $1`, [id]);
+    if (payout) await requireSampleUser(req, payout.tutor_id);
     const row = await queryOne(
       `UPDATE payouts SET status = $2, processed_by = $3, processed_at = now() WHERE id = $1 AND status = 'requested' RETURNING id`,
       [id, status, req.user!.id]
@@ -981,7 +1024,8 @@ apiRouter.post(
 apiRouter.get(
   '/admin/invite-codes',
   ...admin,
-  ah(async (_req, res) => {
+  ah(async (req, res) => {
+    blockSampleAdmin(req);
     res.json({ success: true, codes: await query(`SELECT * FROM invite_codes ORDER BY created_at DESC`) });
   })
 );
@@ -991,6 +1035,7 @@ apiRouter.post(
   '/admin/invite-codes',
   ...admin,
   ah(async (req, res) => {
+    blockSampleAdmin(req);
     const role = String(req.body.role ?? 'ANY').toUpperCase();
     if (!['STUDENT', 'TUTOR', 'ANY'].includes(role)) fail(400, "Role must be 'STUDENT', 'TUTOR' or 'ANY'.");
     const code =
@@ -1014,10 +1059,40 @@ apiRouter.post(
   })
 );
 
+/** Research prototype: your own admin account can put all sample data back to the start. */
+apiRouter.post(
+  '/admin/sample-data/reset',
+  ...admin,
+  ah(async (req, res) => {
+    if (!isPrototype()) fail(400, 'Sample data only exists in the research prototype.');
+    blockSampleAdmin(req);
+    const result = await resetSampleData();
+    await audit(req.user!.id, 'sample_data.reset', 'system', 'sample_data', result);
+    res.json({ success: true, ...result });
+  })
+);
+
+/** Vercel runs this every night (see vercel.json). It must carry the CRON_SECRET. */
+apiRouter.get(
+  '/cron/reset-sample-data',
+  ah(async (req, res) => {
+    const secret = process.env.CRON_SECRET;
+    if (!secret || req.headers.authorization !== `Bearer ${secret}`) fail(401, 'Not allowed.');
+    if (!isPrototype()) {
+      res.json({ success: true, skipped: 'not a prototype' });
+      return;
+    }
+    const result = await resetSampleData();
+    await audit(null, 'sample_data.reset', 'system', 'sample_data', { ...result, by: 'nightly schedule' });
+    res.json({ success: true, ...result });
+  })
+);
+
 apiRouter.get(
   '/admin/audit-logs',
   ...admin,
-  ah(async (_req, res) => {
+  ah(async (req, res) => {
+    blockSampleAdmin(req);
     const rows = await query(
       `SELECT a.*, u.name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id ORDER BY a.created_at DESC LIMIT 300`
     );
