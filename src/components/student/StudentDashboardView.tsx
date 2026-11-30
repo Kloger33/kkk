@@ -122,30 +122,30 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
 
       <div className="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start">
         <div className="space-y-6 min-w-0">
-          {/* Next lesson */}
-          <section aria-labelledby="next-title" className={`${card} p-5 sm:p-6`}>
-            <h2 id="next-title" className="text-[18px] font-semibold text-[#172033]">
-              Next lesson
-            </h2>
+          {/* Next lesson: the one thing to see first, so it gets the brand colour */}
+          {next ? (
+            <section aria-labelledby="next-title" className="rounded-[14px] bg-[#2445C8] text-white p-5 sm:p-7">
+              <div className="flex items-center justify-between gap-3">
+                <h2 id="next-title" className="text-[15px] font-semibold text-white/80">
+                  Next lesson
+                </h2>
+                <span className="text-[14px] font-semibold bg-white/15 rounded-full px-3 py-1">
+                  {startsIn(nextStart, now, minutesOf(next))}
+                </span>
+              </div>
 
-            {lessons === null && !error ? (
-              <p className="mt-4 text-[15px] text-[#545B70]">Loading your lessons…</p>
-            ) : next ? (
-              <div className="mt-4 flex flex-col sm:flex-row sm:items-center gap-4">
+              <div className="mt-4 flex flex-col sm:flex-row sm:items-center gap-5">
                 <div className="flex items-center gap-4 flex-1 min-w-0">
-                  <div className="w-14 h-14 rounded-full bg-[#EEF2F7] text-[#172033] font-semibold flex items-center justify-center overflow-hidden shrink-0" aria-hidden="true">
+                  <div className="w-16 h-16 rounded-full bg-white text-[#2445C8] font-bold text-lg flex items-center justify-center overflow-hidden shrink-0" aria-hidden="true">
                     {tutorFor(next.tutorId) ? <TutorAvatarContent tutor={tutorFor(next.tutorId)!} /> : next.tutorName.slice(0, 2).toUpperCase()}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[17px] font-semibold text-[#172033]">{next.tutorName}</p>
-                    <p className="text-[15px] text-[#172033]">
+                    <p className="text-[22px] font-bold leading-tight">{next.tutorName}</p>
+                    <p className="text-[16px] mt-1">
                       {next.date}, {next.timeSlot}
-                      <span className="text-[#545B70]">
-                        {' '}
-                        for {minutesOf(next)} minutes{next.phnomPenhNote ? ` (${next.phnomPenhNote})` : ''}
-                      </span>
+                      <span className="text-white/75"> for {minutesOf(next)} minutes</span>
                     </p>
-                    <p className="text-[14px] font-semibold text-[#2445C8] mt-0.5">{startsIn(nextStart, now, minutesOf(next))}</p>
+                    {next.phnomPenhNote && <p className="text-[14px] text-white/75">{next.phnomPenhNote}</p>}
                   </div>
                 </div>
 
@@ -156,51 +156,58 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
                         href={next.meetingLink}
                         target="_blank"
                         rel="noreferrer"
-                        className="h-11 px-5 rounded-[10px] bg-[#2445C8] hover:bg-[#1c37a4] text-white text-[15px] font-semibold inline-flex items-center justify-center"
+                        className="h-12 px-6 rounded-[10px] bg-white hover:bg-[#E9EEFF] text-[#2445C8] text-[16px] font-bold inline-flex items-center justify-center"
                       >
                         Join lesson
                       </a>
                     ) : (
                       <>
-                        <span className="h-11 px-5 rounded-[10px] bg-[#EEF2F7] text-[#545B70] text-[15px] font-semibold inline-flex items-center justify-center" aria-disabled="true">
+                        <span className="h-12 px-6 rounded-[10px] bg-white/15 text-white/80 text-[16px] font-semibold inline-flex items-center justify-center" aria-disabled="true">
                           Join lesson
                         </span>
-                        <span className="text-[13px] text-[#545B70]">Opens 10 minutes before the start</span>
+                        <span className="text-[13px] text-white/75">Opens 10 minutes before the start</span>
                       </>
                     )
                   ) : (
-                    <span className="text-[14px] text-[#545B70] sm:text-right max-w-[26ch]">
+                    <span className="text-[14px] text-white/80 sm:text-right max-w-[26ch]">
                       {next.tutorName.split(' ')[0]} will add the lesson link before you start.
                     </span>
                   )}
                 </div>
               </div>
-            ) : (
-              <div className="mt-4 flex flex-col sm:flex-row sm:items-center gap-4">
-                <SproutCalendarIcon className="w-14 h-14 shrink-0" />
-                <p className="text-[15px] text-[#545B70] flex-1">Nothing booked yet. Pick a tutor and a time that suits you.</p>
-                <button
-                  onClick={onFindTutors}
-                  className="h-11 px-5 rounded-[10px] bg-[#2445C8] hover:bg-[#1c37a4] text-white text-[15px] font-semibold cursor-pointer shrink-0"
-                >
-                  Find a tutor
-                </button>
-              </div>
-            )}
 
-            {next && (
-              <div className="mt-5 pt-4 border-t border-[#E6EBF3] flex flex-wrap gap-x-6 gap-y-2">
-                <button onClick={onOpenMessages} className={linkBtn}>
+              <div className="mt-6 pt-4 border-t border-white/20 flex flex-wrap gap-x-6 gap-y-2 text-[15px]">
+                <button onClick={onOpenMessages} className="font-semibold underline underline-offset-4 decoration-white/40 hover:decoration-white cursor-pointer">
                   Message {next.tutorName.split(' ')[0]}
                 </button>
                 {onOpenLessons && (
-                  <button onClick={onOpenLessons} className={linkBtn}>
+                  <button onClick={onOpenLessons} className="font-semibold underline underline-offset-4 decoration-white/40 hover:decoration-white cursor-pointer">
                     Change or cancel
                   </button>
                 )}
               </div>
-            )}
-          </section>
+            </section>
+          ) : (
+            <section aria-labelledby="next-title" className={`${card} p-5 sm:p-6`}>
+              <h2 id="next-title" className="text-[18px] font-semibold text-[#172033]">
+                Next lesson
+              </h2>
+              {lessons === null && !error ? (
+                <p className="mt-4 text-[15px] text-[#545B70]">Loading your lessons…</p>
+              ) : (
+                <div className="mt-4 flex flex-col sm:flex-row sm:items-center gap-4">
+                  <SproutCalendarIcon className="w-14 h-14 shrink-0" />
+                  <p className="text-[15px] text-[#545B70] flex-1">Nothing booked yet. Pick a tutor and a time that suits you.</p>
+                  <button
+                    onClick={onFindTutors}
+                    className="h-11 px-5 rounded-[10px] bg-[#2445C8] hover:bg-[#1c37a4] text-white text-[15px] font-semibold cursor-pointer shrink-0"
+                  >
+                    Find a tutor
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
 
           {/* Later lessons */}
           {later.length > 0 && (
@@ -280,11 +287,11 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
             </h2>
             <dl className="mt-4 grid grid-cols-3 gap-3 text-center">
               {[
-                [String(completed.length), completed.length === 1 ? 'lesson' : 'lessons'],
-                [hours % 1 === 0 ? String(hours) : hours.toFixed(1), hours === 1 ? 'hour' : 'hours'],
-                [String(tutorsMet), tutorsMet === 1 ? 'tutor' : 'tutors'],
-              ].map(([n, label]) => (
-                <div key={label} className="rounded-[10px] bg-[#EEF2F7] py-3">
+                [String(completed.length), completed.length === 1 ? 'lesson' : 'lessons', 'bg-[#E6ECFE]'],
+                [hours % 1 === 0 ? String(hours) : hours.toFixed(1), hours === 1 ? 'hour' : 'hours', 'bg-[#FDF1D6]'],
+                [String(tutorsMet), tutorsMet === 1 ? 'tutor' : 'tutors', 'bg-[#E3F3E6]'],
+              ].map(([n, label, tint]) => (
+                <div key={label} className={`rounded-[10px] ${tint} py-3.5`}>
                   <dd className="text-[24px] font-bold text-[#172033] tabular-nums">{n}</dd>
                   <dt className="text-[13px] text-[#545B70]">{label}</dt>
                 </div>
@@ -299,15 +306,18 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
             <h2 id="credit-title" className="text-[18px] font-semibold text-[#172033]">
               Lesson credit
             </h2>
-            <p className="mt-3 text-[32px] font-bold text-[#172033] tabular-nums leading-none">
+            <p className="mt-3 text-[34px] font-bold text-[#172033] tabular-nums leading-none">
               ${credit.toFixed(2)}
+              <span className="ml-2 align-middle text-[13px] font-semibold text-[#1F7A3A] bg-[#E3F3E6] rounded-full px-2.5 py-1">
+                Ready to use
+              </span>
             </p>
             <p className="text-[14px] text-[#545B70] mt-2">
               Pilot credit from KhmerTutors. You can use it to book, or pay by card or PayPal.
             </p>
             <button
               onClick={() => updateWalletBalance(10)}
-              className="mt-4 h-10 px-4 rounded-[10px] border border-[#DCE3EE] text-[15px] text-[#172033] hover:bg-[#EEF2F7] cursor-pointer"
+              className="mt-4 h-10 px-4 rounded-[10px] border border-[#2445C8]/40 text-[15px] font-semibold text-[#2445C8] hover:bg-[#2445C8] hover:text-white cursor-pointer"
             >
               Add $10 pilot credit
             </button>
