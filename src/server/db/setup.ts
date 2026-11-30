@@ -263,7 +263,7 @@ async function seedDemoData() {
     const t = DEMO_TUTORS.find((x) => x.email === tutor)!;
     const b = await queryOne<{ id: number }>(
       `INSERT INTO bookings (student_id, tutor_id, lesson_type, starts_at, duration_minutes, price_cents, status, meeting_url)
-       VALUES ($1, $2, 'trial', date_trunc('hour', now()) - make_interval(days => $3), 30, $4, 'completed', $5) RETURNING id`,
+       VALUES ($1, $2, 'trial', (date_trunc('day', now() AT TIME ZONE 'Asia/Phnom_Penh') - make_interval(days => $3) + interval '14 hours') AT TIME ZONE 'Asia/Phnom_Penh', 30, $4, 'completed', $5) RETURNING id`,
       [ids[learner], ids[tutor], daysAgo, t.trial, t.link]
     );
     await query(
@@ -277,7 +277,7 @@ async function seedDemoData() {
   // A lesson that already happened but the tutor has not marked yet (shows "Did these lessons happen?").
   await query(
     `INSERT INTO bookings (student_id, tutor_id, lesson_type, starts_at, duration_minutes, price_cents, status, meeting_url)
-     VALUES ($1, $2, 'standard', date_trunc('hour', now()) - interval '1 day', 60, 800, 'confirmed', $3)`,
+     VALUES ($1, $2, 'standard', (date_trunc('day', now() AT TIME ZONE 'Asia/Phnom_Penh') - interval '1 day' + interval '14 hours') AT TIME ZONE 'Asia/Phnom_Penh', 60, 800, 'confirmed', $3)`,
     [ids['sarah.chen@ngo.org'], ids['bopha.seng@rupp.edu.kh'], DEMO_TUTORS[0].link]
   );
   // Upcoming lessons, so both dashboards have something to show.
@@ -290,7 +290,7 @@ async function seedDemoData() {
     const price = type === 'trial' ? t.trial : t.hour;
     const b = await queryOne<{ id: number }>(
       `INSERT INTO bookings (student_id, tutor_id, lesson_type, starts_at, duration_minutes, price_cents, status, meeting_url)
-       VALUES ($1, $2, $3, date_trunc('hour', now()) + make_interval(days => $4), $5, $6, 'confirmed', $7) RETURNING id`,
+       VALUES ($1, $2, $3, (date_trunc('day', now() AT TIME ZONE 'Asia/Phnom_Penh') + make_interval(days => $4) + interval '18 hours') AT TIME ZONE 'Asia/Phnom_Penh', $5, $6, 'confirmed', $7) RETURNING id`,
       [ids[learner], ids[tutor], type, days, type === 'trial' ? 30 : 60, price, t.link]
     );
     await query(

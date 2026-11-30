@@ -628,6 +628,7 @@ export default function App() {
               onFindTutors={() => setActiveView('browse')}
               onOpenCurriculum={() => setActiveView('curriculum')}
               onOpenMessages={() => setIsChatOpen(true)}
+              onOpenLessons={() => setActiveView('lessons')}
               onBookTutor={handleOpenBooking}
               featuredTutors={tutors}
             />

@@ -304,7 +304,10 @@ export const PreplyNavbar: React.FC<PreplyNavbarProps> = ({
 
           {/* RIGHT: EN / ខ្មែរ Pill Switcher + Account Actions */}
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-            <LanguagePillSwitcher />
+            {/* On phones the language switch is in the menu when signed in, to keep the header on one line. */}
+            <div className={isAuthenticated ? 'hidden sm:block' : ''}>
+              <LanguagePillSwitcher />
+            </div>
 
             {isAuthenticated && (
               <div className="flex items-center gap-1.5">
@@ -359,46 +362,7 @@ export const PreplyNavbar: React.FC<PreplyNavbarProps> = ({
               </div>
             )}
 
-            {isAuthenticated && activeRole === 'STUDENT' && (
-              <div className="relative hidden sm:block" ref={walletRef}>
-                <button
-                  onClick={() => setWalletDropdownOpen(!walletDropdownOpen)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-bold text-[#172033] transition-all cursor-pointer shadow-2xs"
-                >
-                  <span className="text-[11px] text-slate-500 font-medium">Wallet</span>
-                  <span className="font-mono text-[#2445C8] tabular-nums">
-                    ${user?.studentProfile?.wallet_balance.toFixed(2) || '24.00'}
-                  </span>
-                </button>
-
-                {walletDropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 p-4 z-50 text-xs space-y-3">
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                      <span className="font-bold text-[#172033] text-sm">Student Wallet</span>
-                      <span className="text-[11px] bg-[#2445C8]/10 text-[#2445C8] px-2 py-0.5 rounded font-bold">
-                        ABA · KHQR
-                      </span>
-                    </div>
-                    <div className="p-3 bg-[#172033] rounded-xl text-white flex items-center justify-between">
-                      <div>
-                        <div className="text-[11px] text-slate-300">Available Credit</div>
-                        <div className="text-xl font-black font-mono text-[#F2B23A]">
-                          ${user?.studentProfile?.wallet_balance.toFixed(2) || '24.00'}
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => handleQuickTopUp(20)}
-                        className="px-3 py-1.5 bg-[#2445C8] hover:bg-[#1c37a4] text-white font-bold rounded-lg text-[11px] flex items-center gap-1 cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add $20</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
+            {/* Lesson credit lives on the dashboard and in the booking window, not in the header. */}
             {isAuthenticated && user ? (
               <div className="relative" ref={userMenuRef}>
                 <button
@@ -409,12 +373,6 @@ export const PreplyNavbar: React.FC<PreplyNavbarProps> = ({
                 >
                   <div className="w-8 h-8 rounded-full bg-[#172033] text-white font-bold text-xs flex items-center justify-center shrink-0">
                     {initials}
-                  </div>
-                  <div className="hidden xl:block text-left leading-tight max-w-[110px]">
-                    <div className="text-xs font-bold text-[#172033] truncate">{user.name}</div>
-                    <div className="text-[10px] text-[#2445C8] font-mono font-bold truncate">
-                      {activeRole}
-                    </div>
                   </div>
                   <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden sm:block" />
                 </button>
@@ -588,7 +546,7 @@ export const PreplyNavbar: React.FC<PreplyNavbarProps> = ({
                     {t('brand.name')}
                   </div>
                   <div className="text-[10px] text-[#2445C8] font-bold">
-                    {isAuthenticated ? `Role: ${activeRole}` : 'Micro-Tutoring · Cambodia'}
+                    {isAuthenticated ? (activeRole === 'ADMIN' ? 'Admin' : activeRole === 'TUTOR' ? 'Tutor' : 'Learner') : 'Khmer lessons with Cambodian students'}
                   </div>
                 </div>
               </div>
@@ -659,6 +617,18 @@ export const PreplyNavbar: React.FC<PreplyNavbarProps> = ({
                     >
                       <ShieldAlert className="w-5 h-5 text-[#F2B23A]" />
                       <span>{t('nav.adminPortal')}</span>
+                    </button>
+                  )}
+                  {activeRole === 'STUDENT' && (
+                    <button
+                      onClick={() => {
+                        setActiveView('student-dashboard');
+                        setMobileDrawerOpen(false);
+                      }}
+                      className="w-full h-12 px-4 rounded-xl font-bold text-sm flex items-center gap-3 text-[#172033] hover:bg-white"
+                    >
+                      <LayoutDashboard className="w-5 h-5 text-[#2445C8]" />
+                      <span>{t('nav.myDashboard')}</span>
                     </button>
                   )}
                   <button

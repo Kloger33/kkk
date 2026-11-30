@@ -114,10 +114,22 @@ export function requireRoles(allowed: UserRole[]) {
  * Serverless instances each keep their own count, so this slows down guessing rather than
  * stopping it completely.
  */
-export function rateLimit(max: number, windowMs: number) {
+export function clientIp(req: Request): string {
+  return (req.headers['x-forwarded-for'] as string)?.split(',')[0].trim() || req.ip || 'unknown';
+}
+
+/**
+ * Simple in-memory limiter. `keyOf` decides what is counted (by default the visitor's address);
+ * returning null skips the limit for that request.
+ */
+export function rateLimit(max: number, windowMs: number, keyOf: (req: Request) => string | null = clientIp) {
   const hits = new Map<string, { count: number; reset: number }>();
   return (req: Request, res: Response, next: NextFunction): void => {
-    const key = (req.headers['x-forwarded-for'] as string)?.split(',')[0].trim() || req.ip || 'unknown';
+    const key = keyOf(req);
+    if (key === null) {
+      next();
+      return;
+    }
     const now = Date.now();
     const entry = hits.get(key);
     if (!entry || entry.reset < now) {

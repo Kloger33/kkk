@@ -18,6 +18,7 @@ import {
   authMiddleware,
   requireRoles,
   rateLimit,
+  clientIp,
   hashPassword,
   comparePassword,
   generateToken,
@@ -300,11 +301,19 @@ apiRouter.get(
 
 // ---------- account ----------
 
-const authLimiter = rateLimit(10, 15 * 60 * 1000);
+// Log-in tries are counted per account and address, so a class sharing one Wi-Fi is not locked out together.
+// The prototype's sample accounts have public passwords, so they are not limited at all.
+const loginLimiter = rateLimit(10, 15 * 60 * 1000, (req) => {
+  const email = String(req.body?.email ?? '').trim().toLowerCase();
+  if (isPrototype() && SAMPLE_EMAILS.includes(email)) return null;
+  return `${clientIp(req)}|${email}`;
+});
+// New accounts per address: enough for a classroom signing up together.
+const registerLimiter = rateLimit(isPrototype() ? 60 : 20, 15 * 60 * 1000);
 
 apiRouter.post(
   '/auth/register',
-  authLimiter,
+  registerLimiter,
   ah(async (req, res) => {
     const name = requireText(req.body.name, 'Name', 100);
     const email = requireText(req.body.email, 'Email', 200).toLowerCase();
@@ -362,7 +371,7 @@ apiRouter.post(
 
 apiRouter.post(
   '/auth/login',
-  authLimiter,
+  loginLimiter,
   ah(async (req, res) => {
     const email = String(req.body.email ?? '').trim().toLowerCase();
     const password = String(req.body.password ?? '');

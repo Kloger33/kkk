@@ -1,470 +1,352 @@
-import React, { useState } from 'react';
-import { 
-  BookOpen, 
-  Calendar, 
-  CreditCard, 
-  Flame, 
-  Clock, 
-  Video, 
-  CheckCircle2, 
-  ArrowRight, 
-  Star, 
-  Sparkles, 
-  Award, 
-  TrendingUp,
-  Plus,
-  Compass,
-  AlertCircle,
-  ExternalLink,
-  ChevronRight
-} from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { Tutor } from '../../data/tutorsData';
+import { Tutor, STARTER_CURRICULUM } from '../../data/tutorsData';
+import { fetchStudentLessons, Lesson } from '../../services/kto';
+import { TutorAvatarContent } from '../ui/TutorAvatar';
+import {
+  SproutCalendarIcon,
+  SampeahIcon,
+  TukTukIcon,
+  MarketBasketIcon,
+  NoodleBowlIcon,
+  HelpBubbleIcon,
+  PhoneChatIcon,
+} from '../ui/KhmerIcons';
+import { viewerIsOnPhnomPenhTime, viewerPlaceName } from '../../utils/time';
 
 interface StudentDashboardViewProps {
   onFindTutors: () => void;
   onOpenCurriculum: () => void;
   onOpenMessages: () => void;
+  onOpenLessons?: () => void;
   onBookTutor: (tutor: Tutor) => void;
   featuredTutors: Tutor[];
+}
+
+const MODULE_ICONS: Record<string, React.FC<{ className?: string }>> = {
+  'mod-1': SampeahIcon,
+  'mod-2': TukTukIcon,
+  'mod-3': MarketBasketIcon,
+  'mod-4': NoodleBowlIcon,
+  'mod-5': HelpBubbleIcon,
+  'mod-6': PhoneChatIcon,
+};
+
+/** The Join button opens this long before the lesson starts. */
+const JOIN_EARLY_MS = 10 * 60 * 1000;
+
+const minutesOf = (l: Lesson) => (l.lessonType.includes('30') ? 30 : 60);
+
+/** "in 25 minutes", "in 3 hours", "tomorrow", "in 4 days", "now" */
+function startsIn(startMs: number, now: number, durationMin: number): string {
+  const diff = startMs - now;
+  if (diff <= 0 && now < startMs + durationMin * 60_000) return 'Happening now';
+  const min = Math.round(diff / 60_000);
+  if (min < 60) return `Starts in ${min} ${min === 1 ? 'minute' : 'minutes'}`;
+  const hours = Math.round(min / 60);
+  if (hours < 24) return `Starts in ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+  const days = Math.round(hours / 24);
+  return days === 1 ? 'Tomorrow' : `In ${days} days`;
 }
 
 export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
   onFindTutors,
   onOpenCurriculum,
   onOpenMessages,
+  onOpenLessons,
   onBookTutor,
-  featuredTutors
+  featuredTutors,
 }) => {
-  const { user, updateWalletBalance, showToast } = useAuth();
-  const [topUpAmount, setTopUpAmount] = useState<number>(15);
-  const [showTopUpModal, setShowTopUpModal] = useState(false);
-  const [isClassLive, setIsClassLive] = useState(false);
+  const { user, updateWalletBalance } = useAuth();
+  const [lessons, setLessons] = useState<Lesson[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
-  const student = user?.studentProfile || {
-    goal: 'Conversational & Daily Living',
-    level: 'Intermediate (B1)',
-    wallet_balance: 24.0,
-    streak_days: 7,
-    total_hours_learned: 18.0,
-  };
+  useEffect(() => {
+    fetchStudentLessons()
+      .then((r) => setLessons(r.lessons))
+      .catch((e) => setError((e as Error).message));
+  }, []);
 
-  // 6 Starter Curriculum Modules Progress
-  const modules = [
-    { id: 1, title: 'Greetings & Formal Etiquette', progress: 100, lessons: '4/4', status: 'Completed', color: 'emerald' },
-    { id: 2, title: 'Local Markets & Tuk-Tuk Bargaining', progress: 100, lessons: '4/4', status: 'Completed', color: 'emerald' },
-    { id: 3, title: 'Directions & Street Khmer', progress: 75, lessons: '3/4', status: 'In Progress', color: 'teal' },
-    { id: 4, title: 'Food, Dining & Dietary Needs', progress: 25, lessons: '1/4', status: 'In Progress', color: 'teal' },
-    { id: 5, title: 'Khmer Script Foundations (Consonants)', progress: 0, lessons: '0/5', status: 'Not Started', color: 'slate' },
-    { id: 6, title: 'Professional Workplace Khmer', progress: 0, lessons: '0/6', status: 'Not Started', color: 'slate' },
-  ];
+  // Keep the countdown and the Join button honest without reloading.
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(t);
+  }, []);
 
-  const handleQuickTopUp = (amt: number) => {
-    updateWalletBalance(amt);
-    showToast(`Successfully added $${amt}.00 via ABA PayWay / Bakong KHQR!`);
-    setShowTopUpModal(false);
-  };
+  const upcoming = useMemo(
+    () =>
+      (lessons ?? [])
+        .filter((l) => l.status === 'Upcoming' && new Date(l.startsAt).getTime() + minutesOf(l) * 60_000 > now)
+        .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()),
+    [lessons, now]
+  );
+  const completed = (lessons ?? []).filter((l) => l.status === 'Completed');
+  const toReview = completed.filter((l) => !l.reviewed);
+  const hours = completed.reduce((sum, l) => sum + minutesOf(l), 0) / 60;
+  const tutorsMet = new Set(completed.map((l) => l.tutorId)).size;
+
+  const next = upcoming[0];
+  const later = upcoming.slice(1, 4);
+  const firstName = user?.name.split(' ')[0] ?? 'there';
+  const credit = user?.studentProfile?.wallet_balance ?? 0;
+  const tutorFor = (id: string) => featuredTutors.find((t) => t.id === id);
+
+  const nextStart = next ? new Date(next.startsAt).getTime() : 0;
+  const canJoin = !!next && !!next.meetingLink && now >= nextStart - JOIN_EARLY_MS;
+
+  const card = 'bg-white border border-[#DCE3EE] rounded-[14px]';
+  const linkBtn = 'text-[15px] text-[#2445C8] underline underline-offset-4 decoration-[#2445C8]/40 hover:decoration-[#2445C8] cursor-pointer';
 
   return (
-    <div className="max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 animate-in fade-in duration-200">
-      
-      {/* Welcome Banner & Learning Stats */}
-      <div className="bg-gradient-to-r from-teal-900 via-slate-900 to-teal-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
-        <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-[radial-gradient(circle_at_center,rgba(20,184,166,0.15),transparent_70%)] pointer-events-none" />
-        
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div>
-            <div className="flex items-center gap-2 text-teal-300 text-xs font-bold uppercase tracking-wider mb-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Student Learning Center</span>
-              <span className="text-teal-500">·</span>
-              <span>Goal: {student.goal}</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Soursdey, {user?.name || 'Learner'}! 👋
-            </h1>
-            <p className="text-slate-300 text-sm mt-1.5 max-w-xl">
-              You are on a <strong className="text-amber-300 font-bold">{student.streak_days}-day learning streak</strong>. Keep up your conversational practice with your Cambodian university tutor!
-            </p>
-          </div>
+    <div className="max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+      {/* Greeting */}
+      <header className="mb-8">
+        <p className="font-moul text-[18px] text-[#2445C8]" lang="km">
+          សួស្តី
+        </p>
+        <h1 className="text-[28px] sm:text-[34px] font-bold text-[#172033] mt-1">Hi, {firstName}</h1>
+        <p className="text-[16px] text-[#545B70] mt-1">
+          {next
+            ? `Your next lesson is with ${next.tutorName}.`
+            : 'Book a lesson when you are ready. A 30-minute trial is the easiest start.'}{' '}
+          Times are in {viewerIsOnPhnomPenhTime() ? 'Phnom Penh time' : `your time (${viewerPlaceName()})`}.
+        </p>
+      </header>
 
-          {/* Quick Metrics Strip */}
-          <div className="grid grid-cols-3 gap-3 sm:gap-4 shrink-0">
-            <div className="bg-white/10 backdrop-blur-md border border-white/10 rounded-2xl p-3.5 text-center">
-              <div className="flex items-center justify-center gap-1 text-amber-400 mb-1">
-                <Flame className="w-4 h-4 fill-amber-400" />
-                <span className="text-lg font-black">{student.streak_days}</span>
-              </div>
-              <div className="text-[11px] text-slate-300 font-medium">Day Streak</div>
-            </div>
-
-            <div className="bg-white/10 backdrop-blur-md border border-white/10 rounded-2xl p-3.5 text-center">
-              <div className="flex items-center justify-center gap-1 text-teal-300 mb-1">
-                <Clock className="w-4 h-4" />
-                <span className="text-lg font-black">{student.total_hours_learned}h</span>
-              </div>
-              <div className="text-[11px] text-slate-300 font-medium">Completed</div>
-            </div>
-
-            <div className="bg-white/10 backdrop-blur-md border border-white/10 rounded-2xl p-3.5 text-center">
-              <div className="flex items-center justify-center gap-1 text-emerald-300 mb-1">
-                <Award className="w-4 h-4" />
-                <span className="text-lg font-black">B1</span>
-              </div>
-              <div className="text-[11px] text-slate-300 font-medium">Level</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Grid: Upcoming Class & Wallet */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Upcoming Lesson Card (Countdown & Join Class) */}
-        <div className="lg:col-span-2 bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center">
-                  <Calendar className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="font-bold text-slate-900 text-base">Next 1-on-1 Khmer Class</h2>
-                  <p className="text-xs text-slate-500">Live online session with your verified tutor</p>
-                </div>
-              </div>
-              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
-                Starts in 32 mins
-              </span>
-            </div>
-
-            <div className="mt-5 p-4 rounded-2xl bg-slate-50 border border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5">
-                <img 
-                  src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&h=200&q=80" 
-                  alt="Sreynoch Keo" 
-                  className="w-14 h-14 rounded-2xl object-cover ring-2 ring-teal-500/20 shadow-xs"
-                />
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-bold text-slate-900 text-sm">Sreynoch Keo</h3>
-                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200">
-                      RUPP
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600 mt-0.5">
-                    Module 3: Directions & Tuk-Tuk Dialogues
-                  </p>
-                  <p className="text-[11px] text-slate-400 mt-0.5 font-mono">
-                    Today · 02:00 PM – 03:00 PM (ICT Phnom Penh)
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-col sm:items-end gap-2 shrink-0">
-                <button
-                  onClick={() => {
-                    setIsClassLive(true);
-                    showToast('Connecting to KhmerTutors secure encrypted video room...');
-                  }}
-                  className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all hover:scale-[1.02]"
-                >
-                  <Video className="w-4 h-4" />
-                  <span>Join Classroom (Live)</span>
-                </button>
-                <span className="text-[10px] text-slate-400">
-                  Room opens 10m before start
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
-            <span className="text-slate-500">
-              Need to reschedule or request homework notes?
-            </span>
-            <button
-              onClick={onOpenMessages}
-              className="text-teal-700 font-bold hover:underline flex items-center gap-1"
-            >
-              <span>Message Sreynoch</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Student Wallet & Quick Top-Up */}
-        <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
-                  <CreditCard className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="font-bold text-slate-900 text-sm">Learner Wallet</h2>
-                  <p className="text-[11px] text-slate-500">KHQR & ABA PayWay Escrow</p>
-                </div>
-              </div>
-              <span className="text-[10px] bg-emerald-50 text-emerald-700 font-bold px-2 py-0.5 rounded-full">
-                Active
-              </span>
-            </div>
-
-            <div className="my-5 p-4 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-100">
-              <span className="text-xs text-slate-500 font-medium">Available Balance</span>
-              <div className="text-3xl font-black text-slate-900 mt-1">
-                ${student.wallet_balance.toFixed(2)} <span className="text-xs font-semibold text-slate-500">USD</span>
-              </div>
-              <p className="text-[11px] text-emerald-800 mt-1">
-                Covers approx. <strong>{Math.floor(student.wallet_balance / 3)} trial lessons</strong> or <strong>{Math.floor(student.wallet_balance / 8)} full hours</strong>.
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                Instant Top-Up
-              </span>
-              <div className="grid grid-cols-3 gap-2">
-                {[10, 25, 50].map((amt) => (
-                  <button
-                    key={amt}
-                    onClick={() => handleQuickTopUp(amt)}
-                    className="py-2 rounded-xl bg-slate-50 hover:bg-teal-50 hover:text-teal-800 border border-slate-200 hover:border-teal-300 text-xs font-bold text-slate-700 transition-colors"
-                  >
-                    +${amt}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-            <span>Secured via NBC Bakong</span>
-            <button
-              onClick={() => setShowTopUpModal(true)}
-              className="text-teal-700 font-bold hover:underline"
-            >
-              Custom Amount →
-            </button>
-          </div>
-        </div>
-
-      </div>
-
-      {/* 6 Starter Curriculum Modules Tracker */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-sm space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-          <div>
-            <div className="flex items-center gap-2">
-              <BookOpen className="w-5 h-5 text-teal-600" />
-              <h2 className="text-lg font-bold text-slate-900">
-                Starter Curriculum Progress (6 Structured Modules)
-              </h2>
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Follow our university-designed pedagogy tailored for expats, tourists, and NGO professionals.
-            </p>
-          </div>
-          <button
-            onClick={onOpenCurriculum}
-            className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-2 self-start sm:self-auto transition-colors"
-          >
-            <span>View Full Syllabus & Vocabulary</span>
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {modules.map((mod) => (
-            <div 
-              key={mod.id}
-              className={`p-4 rounded-2xl border transition-all ${
-                mod.progress === 100 
-                  ? 'bg-emerald-50/40 border-emerald-200' 
-                  : mod.progress > 0 
-                  ? 'bg-teal-50/30 border-teal-200' 
-                  : 'bg-slate-50 border-slate-200/80'
-              }`}
-            >
-              <div className="flex items-start justify-between gap-2 mb-2">
-                <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">
-                  Module 0{mod.id}
-                </span>
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  mod.progress === 100 
-                    ? 'bg-emerald-100 text-emerald-800' 
-                    : mod.progress > 0 
-                    ? 'bg-teal-100 text-teal-800' 
-                    : 'bg-slate-200 text-slate-600'
-                }`}>
-                  {mod.status}
-                </span>
-              </div>
-
-              <h3 className="font-bold text-slate-900 text-sm leading-snug min-h-[40px]">
-                {mod.title}
-              </h3>
-
-              <div className="mt-3">
-                <div className="flex justify-between text-xs text-slate-500 mb-1">
-                  <span>Completed Lessons</span>
-                  <span className="font-bold text-slate-700">{mod.lessons}</span>
-                </div>
-                <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
-                  <div 
-                    className={`h-full transition-all duration-500 ${
-                      mod.progress === 100 ? 'bg-emerald-500' : 'bg-teal-500'
-                    }`} 
-                    style={{ width: `${mod.progress}%` }} 
-                  />
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Recommended University Tutors for Student's Goal */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900">
-              Recommended Tutors for "{student.goal}"
-            </h2>
-            <p className="text-xs text-slate-500">
-              Verified top-rated Cambodian students currently available this week.
-            </p>
-          </div>
-          <button
-            onClick={onFindTutors}
-            className="text-teal-700 font-bold text-xs hover:underline flex items-center gap-1 cursor-pointer"
-          >
-            <span>Browse All {featuredTutors.length} Tutors</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {featuredTutors.slice(0, 3).map((tutor) => (
-            <div 
-              key={tutor.id}
-              className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-start gap-3">
-                  <div className={`w-12 h-12 rounded-xl flex items-center justify-center font-black text-sm text-slate-800 ${tutor.avatarBg} ring-1 ring-slate-200 shrink-0`}>
-                    {tutor.initials}
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-slate-900 text-sm">{tutor.name}</h3>
-                    <p className="text-[11px] text-teal-700 font-semibold">{tutor.university}</p>
-                    <div className="flex items-center gap-1 mt-1 text-xs text-slate-600">
-                      <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                      <span className="font-bold">{tutor.rating.toFixed(1)}</span>
-                      <span className="text-slate-400">({tutor.reviewsCount})</span>
-                    </div>
-                  </div>
-                </div>
-
-                <p className="text-xs text-slate-600 mt-3 line-clamp-2">
-                  {tutor.headline}
-                </p>
-              </div>
-
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-slate-400">Trial lesson</div>
-                  <div className="text-base font-black text-slate-900">${tutor.trialPrice}</div>
-                </div>
-                <button
-                  onClick={() => onBookTutor(tutor)}
-                  className="px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
-                >
-                  Book ${tutor.trialPrice || 3} Trial
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Custom Top-Up Modal */}
-      {showTopUpModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-5 animate-in zoom-in-95">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-bold text-slate-900 text-base">Top Up KhmerTutors Wallet</h3>
-              <button 
-                onClick={() => setShowTopUpModal(false)}
-                className="text-slate-400 hover:text-slate-600"
-              >
-                ✕
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-500">
-              Funds are held safely in escrow and only released to the university tutor after your lesson is successfully delivered.
-            </p>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Amount (USD)
-              </label>
-              <div className="relative">
-                <span className="absolute left-3 top-2.5 text-slate-400 font-bold">$</span>
-                <input
-                  type="number"
-                  min="3"
-                  max="500"
-                  value={topUpAmount}
-                  onChange={(e) => setTopUpAmount(Math.max(3, Number(e.target.value)))}
-                  className="w-full pl-8 pr-4 py-2 border border-slate-300 rounded-xl font-bold text-sm focus:ring-2 focus:ring-teal-500 focus:outline-hidden"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                Payment Method
-              </span>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <button 
-                  onClick={() => handleQuickTopUp(topUpAmount)}
-                  className="p-3 rounded-xl border border-teal-500 bg-teal-50 text-teal-900 font-bold flex flex-col items-center justify-center gap-1"
-                >
-                  <span>🇰🇭 Bakong KHQR</span>
-                  <span className="text-[10px] text-teal-700 font-normal">0% processing fee</span>
-                </button>
-                <button 
-                  onClick={() => handleQuickTopUp(topUpAmount)}
-                  className="p-3 rounded-xl border border-slate-200 hover:border-slate-300 font-bold flex flex-col items-center justify-center gap-1 text-slate-700"
-                >
-                  <span>💳 ABA PayWay</span>
-                  <span className="text-[10px] text-slate-400 font-normal">Visa / Mastercard</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
-              <button
-                onClick={() => setShowTopUpModal(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => handleQuickTopUp(topUpAmount)}
-                className="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-xs"
-              >
-                Confirm & Pay ${topUpAmount}.00
-              </button>
-            </div>
-          </div>
-        </div>
+      {error && (
+        <p role="alert" className="mb-6 rounded-[10px] bg-[#FDECEA] px-4 py-3 text-[15px] text-[#8A1C12]">
+          We could not load your lessons. {error}
+        </p>
       )}
 
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start">
+        <div className="space-y-6 min-w-0">
+          {/* Next lesson */}
+          <section aria-labelledby="next-title" className={`${card} p-5 sm:p-6`}>
+            <h2 id="next-title" className="text-[18px] font-semibold text-[#172033]">
+              Next lesson
+            </h2>
+
+            {lessons === null && !error ? (
+              <p className="mt-4 text-[15px] text-[#545B70]">Loading your lessons…</p>
+            ) : next ? (
+              <div className="mt-4 flex flex-col sm:flex-row sm:items-center gap-4">
+                <div className="flex items-center gap-4 flex-1 min-w-0">
+                  <div className="w-14 h-14 rounded-full bg-[#EEF2F7] text-[#172033] font-semibold flex items-center justify-center overflow-hidden shrink-0" aria-hidden="true">
+                    {tutorFor(next.tutorId) ? <TutorAvatarContent tutor={tutorFor(next.tutorId)!} /> : next.tutorName.slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[17px] font-semibold text-[#172033]">{next.tutorName}</p>
+                    <p className="text-[15px] text-[#172033]">
+                      {next.date}, {next.timeSlot}
+                      <span className="text-[#545B70]">
+                        {' '}
+                        for {minutesOf(next)} minutes{next.phnomPenhNote ? ` (${next.phnomPenhNote})` : ''}
+                      </span>
+                    </p>
+                    <p className="text-[14px] font-semibold text-[#2445C8] mt-0.5">{startsIn(nextStart, now, minutesOf(next))}</p>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:items-end gap-1.5 shrink-0">
+                  {next.meetingLink ? (
+                    canJoin ? (
+                      <a
+                        href={next.meetingLink}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="h-11 px-5 rounded-[10px] bg-[#2445C8] hover:bg-[#1c37a4] text-white text-[15px] font-semibold inline-flex items-center justify-center"
+                      >
+                        Join lesson
+                      </a>
+                    ) : (
+                      <>
+                        <span className="h-11 px-5 rounded-[10px] bg-[#EEF2F7] text-[#545B70] text-[15px] font-semibold inline-flex items-center justify-center" aria-disabled="true">
+                          Join lesson
+                        </span>
+                        <span className="text-[13px] text-[#545B70]">Opens 10 minutes before the start</span>
+                      </>
+                    )
+                  ) : (
+                    <span className="text-[14px] text-[#545B70] sm:text-right max-w-[26ch]">
+                      {next.tutorName.split(' ')[0]} will add the lesson link before you start.
+                    </span>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="mt-4 flex flex-col sm:flex-row sm:items-center gap-4">
+                <SproutCalendarIcon className="w-14 h-14 shrink-0" />
+                <p className="text-[15px] text-[#545B70] flex-1">Nothing booked yet. Pick a tutor and a time that suits you.</p>
+                <button
+                  onClick={onFindTutors}
+                  className="h-11 px-5 rounded-[10px] bg-[#2445C8] hover:bg-[#1c37a4] text-white text-[15px] font-semibold cursor-pointer shrink-0"
+                >
+                  Find a tutor
+                </button>
+              </div>
+            )}
+
+            {next && (
+              <div className="mt-5 pt-4 border-t border-[#E6EBF3] flex flex-wrap gap-x-6 gap-y-2">
+                <button onClick={onOpenMessages} className={linkBtn}>
+                  Message {next.tutorName.split(' ')[0]}
+                </button>
+                {onOpenLessons && (
+                  <button onClick={onOpenLessons} className={linkBtn}>
+                    Change or cancel
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* Later lessons */}
+          {later.length > 0 && (
+            <section aria-labelledby="later-title" className={`${card} p-5 sm:p-6`}>
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 id="later-title" className="text-[18px] font-semibold text-[#172033]">
+                  Coming up
+                </h2>
+                {onOpenLessons && (
+                  <button onClick={onOpenLessons} className={linkBtn}>
+                    All lessons
+                  </button>
+                )}
+              </div>
+              <ul className="mt-3 divide-y divide-[#E6EBF3]">
+                {later.map((l) => (
+                  <li key={l.id} className="py-3 flex items-center justify-between gap-4 text-[15px]">
+                    <span className="text-[#172033]">
+                      <span className="font-semibold">{l.date}</span>, {l.timeSlot}
+                    </span>
+                    <span className="text-[#545B70] truncate">
+                      {l.tutorName}, {minutesOf(l)} min
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {/* A finished lesson waiting for a rating */}
+          {toReview.length > 0 && onOpenLessons && (
+            <section className="rounded-[14px] bg-[#FFF8E8] border border-[#F2B23A]/50 px-5 py-4 flex flex-col sm:flex-row sm:items-center gap-3">
+              <p className="text-[15px] text-[#5C4100] flex-1">
+                How was your lesson with {toReview[0].tutorName}? A short rating helps other learners choose.
+              </p>
+              <button onClick={onOpenLessons} className="h-10 px-4 rounded-[10px] bg-white border border-[#F2B23A] text-[15px] font-semibold text-[#172033] cursor-pointer shrink-0">
+                Rate the lesson
+              </button>
+            </section>
+          )}
+
+          {/* Phrases to practise */}
+          <section aria-labelledby="phrases-title" className={`${card} p-5 sm:p-6`}>
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 id="phrases-title" className="text-[18px] font-semibold text-[#172033]">
+                Practise before your lesson
+              </h2>
+              <button onClick={onOpenCurriculum} className={linkBtn}>
+                Open the lessons
+              </button>
+            </div>
+            <p className="text-[15px] text-[#545B70] mt-1">Listen to the phrases your tutor will practise with you.</p>
+            <ul className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              {STARTER_CURRICULUM.map((m) => {
+                const Icon = MODULE_ICONS[m.id];
+                return (
+                  <li key={m.id}>
+                    <button
+                      onClick={onOpenCurriculum}
+                      className="w-full h-full min-h-[64px] px-3 py-2.5 rounded-[10px] border border-[#DCE3EE] hover:border-[#2445C8] text-left flex items-center gap-3 cursor-pointer"
+                    >
+                      {Icon && <Icon className="w-9 h-9 shrink-0" />}
+                      <span className="text-[15px] font-semibold text-[#172033] leading-snug">{m.title}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        </div>
+
+        {/* Right column */}
+        <aside className="space-y-6">
+          <section aria-labelledby="progress-title" className={`${card} p-5 sm:p-6`}>
+            <h2 id="progress-title" className="text-[18px] font-semibold text-[#172033]">
+              Your lessons so far
+            </h2>
+            <dl className="mt-4 grid grid-cols-3 gap-3 text-center">
+              {[
+                [String(completed.length), completed.length === 1 ? 'lesson' : 'lessons'],
+                [hours % 1 === 0 ? String(hours) : hours.toFixed(1), hours === 1 ? 'hour' : 'hours'],
+                [String(tutorsMet), tutorsMet === 1 ? 'tutor' : 'tutors'],
+              ].map(([n, label]) => (
+                <div key={label} className="rounded-[10px] bg-[#EEF2F7] py-3">
+                  <dd className="text-[24px] font-bold text-[#172033] tabular-nums">{n}</dd>
+                  <dt className="text-[13px] text-[#545B70]">{label}</dt>
+                </div>
+              ))}
+            </dl>
+            {completed.length === 0 && (
+              <p className="text-[14px] text-[#545B70] mt-3">These fill in after your first lesson.</p>
+            )}
+          </section>
+
+          <section aria-labelledby="credit-title" className={`${card} p-5 sm:p-6`}>
+            <h2 id="credit-title" className="text-[18px] font-semibold text-[#172033]">
+              Lesson credit
+            </h2>
+            <p className="mt-3 text-[32px] font-bold text-[#172033] tabular-nums leading-none">
+              ${credit.toFixed(2)}
+            </p>
+            <p className="text-[14px] text-[#545B70] mt-2">
+              Pilot credit from KhmerTutors. You can use it to book, or pay by card or PayPal.
+            </p>
+            <button
+              onClick={() => updateWalletBalance(10)}
+              className="mt-4 h-10 px-4 rounded-[10px] border border-[#DCE3EE] text-[15px] text-[#172033] hover:bg-[#EEF2F7] cursor-pointer"
+            >
+              Add $10 pilot credit
+            </button>
+          </section>
+
+          {featuredTutors.length > 0 && (
+            <section aria-labelledby="try-title" className={`${card} p-5 sm:p-6`}>
+              <h2 id="try-title" className="text-[18px] font-semibold text-[#172033]">
+                Try another tutor
+              </h2>
+              <ul className="mt-3 divide-y divide-[#E6EBF3]">
+                {featuredTutors
+                  .filter((t) => t.id !== next?.tutorId)
+                  .slice(0, 3)
+                  .map((t) => (
+                    <li key={t.id} className="py-3 flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-[#EEF2F7] text-[13px] font-semibold text-[#172033] flex items-center justify-center overflow-hidden shrink-0" aria-hidden="true">
+                        <TutorAvatarContent tutor={t} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[15px] font-semibold text-[#172033] truncate">{t.name}</p>
+                        <p className="text-[13px] text-[#545B70] truncate">{t.focusAreas.join(', ')}</p>
+                      </div>
+                      <button
+                        onClick={() => onBookTutor(t)}
+                        className="h-9 px-3 rounded-[10px] border border-[#2445C8]/40 text-[14px] font-semibold text-[#2445C8] hover:bg-[#2445C8] hover:text-white cursor-pointer shrink-0"
+                      >
+                        ${t.trialPrice} trial
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+              <button onClick={onFindTutors} className={`${linkBtn} mt-2`}>
+                See all tutors
+              </button>
+            </section>
+          )}
+        </aside>
+      </div>
     </div>
   );
 };
