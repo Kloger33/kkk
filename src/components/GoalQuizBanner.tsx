@@ -58,7 +58,7 @@ export const GoalQuizBanner: React.FC<GoalQuizBannerProps> = ({
   ];
 
   return (
-    <div className="max-w-[1200px] w-full mx-auto px-5 sm:px-8 py-4 sm:py-6">
+    <div className="max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
       {!userGoal ? (
         <section aria-labelledby="goal-heading" className="pt-4 sm:pt-6">
           <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-2">

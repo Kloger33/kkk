@@ -479,7 +479,7 @@ export default function App() {
 
             <div
               id="tutors-grid"
-              className="max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 scroll-mt-28 sm:scroll-mt-36"
+              className="max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-8 scroll-mt-40 sm:scroll-mt-44"
             >
               {tutorsState === 'loading' ? (
                 <p className="py-16 text-center text-[16px] text-[#545B70]">Loading tutors…</p>

@@ -153,7 +153,7 @@ export const WeeklyAvailabilityPanel: React.FC<WeeklyAvailabilityPanelProps> = (
   return (
     <>
       {/* Desktop Sticky Side Panel */}
-      <aside className="hidden lg:block lg:sticky lg:top-[152px]" aria-label="Selected Tutor Weekly Availability">
+      <aside className="hidden lg:block lg:sticky lg:top-[160px]" aria-label="Selected Tutor Weekly Availability">
         {PanelBody}
       </aside>
 

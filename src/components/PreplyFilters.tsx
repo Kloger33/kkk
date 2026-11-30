@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -43,6 +43,7 @@ const SORT_OPTIONS = [
   { value: 'popular', label: 'Most lessons' },
 ];
 
+// Used in the phone sheet.
 const selectClass =
   'h-10 rounded-[10px] border border-[#DCE3EE] bg-white px-3 text-[14px] text-[#172033] focus:outline-hidden focus:ring-2 focus:ring-[#2445C8]/25 focus:border-[#2445C8] cursor-pointer';
 
@@ -77,15 +78,24 @@ export const PreplyFilters: React.FC<PreplyFiltersProps> = ({
       ? `${totalResults} ${t('filters.foundSuffix')}`
       : `${totalResults} ${totalResults === 1 ? 'tutor' : 'tutors'}`;
 
+  const [stuck, setStuck] = useState(false);
+  const sentinel = useRef<HTMLDivElement | null>(null);
+  // Add a soft shadow only while the search bar is pinned to the top of the screen.
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting), { rootMargin: '-80px 0px 0px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
   const savedButton = (
     <button
       type="button"
       onClick={() => setSavedOnly(!savedOnly)}
       aria-pressed={savedOnly}
-      className={`h-10 px-3.5 rounded-[10px] border text-[14px] cursor-pointer transition-colors ${
-        savedOnly
-          ? 'border-[#2445C8] bg-[#2445C8]/8 text-[#2445C8] font-semibold'
-          : 'border-[#DCE3EE] bg-white text-[#172033] hover:border-[#2445C8]/50'
+      className={`h-10 px-3.5 rounded-[8px] text-[15px] cursor-pointer transition-colors whitespace-nowrap ${
+        savedOnly ? 'bg-[#2445C8]/10 text-[#2445C8] font-semibold' : 'text-[#172033] hover:bg-[#EEF2F7]'
       }`}
     >
       {t('filters.savedTutors')}
@@ -93,102 +103,117 @@ export const PreplyFilters: React.FC<PreplyFiltersProps> = ({
     </button>
   );
 
-  return (
-    <section
-      aria-label="Filter tutors"
-      className="bg-white border-y border-[#E3E8F0] sticky top-[64px] lg:top-[72px] z-30"
-    >
-      <div className="max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center gap-2.5">
-        <label className="relative flex-1 min-w-[200px] max-w-sm">
-          <span className="sr-only">Search tutors</span>
-          <Search className="w-4 h-4 text-[#6B7287] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                // Close the phone keyboard and show the results.
-                (e.target as HTMLInputElement).blur();
-                document.getElementById('tutors-grid')?.scrollIntoView({ behavior: 'smooth' });
-              }
-              if (e.key === 'Escape') setSearchQuery('');
-            }}
-            enterKeyHint="search"
-            placeholder={t('filters.searchPlaceholder')}
-            className="w-full h-10 pl-9 pr-9 bg-white border border-[#DCE3EE] rounded-[10px] text-[14px] text-[#172033] placeholder:text-[#6B7287] focus:outline-hidden focus:ring-2 focus:ring-[#2445C8]/25 focus:border-[#2445C8]"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#6B7287] hover:text-[#172033] cursor-pointer"
-              aria-label="Clear search"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </label>
+  const plainSelect =
+    'h-10 pl-3 pr-8 rounded-[8px] bg-transparent text-[15px] text-[#172033] hover:bg-[#EEF2F7] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#2445C8]/30 cursor-pointer';
+  const divider = <span className="hidden sm:block w-px h-6 bg-[#E3E8F0] shrink-0" aria-hidden="true" />;
 
-        {/* Desktop and tablet: everything in one row */}
-        <div className="hidden sm:contents">
+  return (
+    <section aria-labelledby="tutor-list-title" className="max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10">
+      {/* Title row: what this list is, how many, and how it is sorted */}
+      <div className="flex items-end justify-between gap-4 mb-4">
+        <div>
+          <h2 id="tutor-list-title" className="text-[22px] sm:text-2xl font-bold text-[#172033]">
+            Khmer tutors
+          </h2>
+          <p className="text-[15px] text-[#545B70] mt-0.5" aria-live="polite">
+            {count}
+            {hasActiveFilters ? ' match your search' : ' available this week'}
+          </p>
+        </div>
+        <label className="hidden sm:flex items-center gap-2 text-[15px] text-[#545B70]">
+          Sort by
           <select
-            value={priceFilter}
-            onChange={(e) => setPriceFilter(e.target.value)}
-            className={selectClass}
-            aria-label="Price"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            className="h-10 pl-3 pr-8 rounded-[10px] border border-[#DCE3EE] bg-white text-[15px] text-[#172033] focus:outline-hidden focus:ring-2 focus:ring-[#2445C8]/25 focus:border-[#2445C8] cursor-pointer"
           >
-            {PRICE_OPTIONS.map((o) => (
+            {SORT_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>{o.label}</option>
             ))}
           </select>
-          <select
-            value={timeFilter}
-            onChange={(e) => setTimeFilter(e.target.value)}
-            className={selectClass}
-            aria-label="Time of day, your time"
-          >
-            {TIME_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-          {savedButton}
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={onResetFilters}
-              className="h-10 px-2 text-[14px] text-[#2445C8] underline underline-offset-4 decoration-[#2445C8]/40 hover:decoration-[#2445C8] cursor-pointer"
-            >
-              {t('filters.reset')}
-            </button>
-          )}
-          <div className="ml-auto flex items-center gap-3">
-            <span className="text-[14px] text-[#545B70] tabular-nums" aria-live="polite">{count}</span>
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className={selectClass}
-              aria-label="Sort tutors"
-            >
-              {SORT_OPTIONS.map((o) => (
+        </label>
+      </div>
+
+      <div ref={sentinel} aria-hidden="true" />
+
+      {/* The search bar: one calm container, pinned while you scroll the list */}
+      <div className="sticky top-[64px] lg:top-[72px] z-30 -mx-4 sm:mx-0 px-4 sm:px-0 py-2 bg-[#F3F5F9]">
+        <div
+          role="search"
+          className={`bg-white border rounded-[14px] p-1.5 flex items-center gap-1.5 transition-shadow ${
+            stuck ? 'border-[#DCE3EE] shadow-[0_6px_20px_rgba(23,32,51,0.08)]' : 'border-[#DCE3EE]'
+          }`}
+        >
+          <label className="relative flex-1 min-w-0">
+            <span className="sr-only">Search tutors</span>
+            <Search className="w-5 h-5 text-[#6B7287] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  // Close the phone keyboard and show the results.
+                  (e.target as HTMLInputElement).blur();
+                  document.getElementById('tutors-grid')?.scrollIntoView({ behavior: 'smooth' });
+                }
+                if (e.key === 'Escape') setSearchQuery('');
+              }}
+              enterKeyHint="search"
+              placeholder={t('filters.searchPlaceholder')}
+              className="w-full h-11 pl-11 pr-10 rounded-[10px] bg-transparent text-[16px] text-[#172033] placeholder:text-[#6B7287] focus:outline-hidden focus:bg-[#F7F9FC]"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-[#6B7287] hover:text-[#172033] hover:bg-[#EEF2F7] cursor-pointer"
+                aria-label="Clear search"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </label>
+
+          {/* Desktop and tablet: filters sit inside the same bar */}
+          <div className="hidden sm:flex items-center gap-1 shrink-0">
+            {divider}
+            <select value={priceFilter} onChange={(e) => setPriceFilter(e.target.value)} className={plainSelect} aria-label="Price">
+              {PRICE_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>{o.label}</option>
               ))}
             </select>
+            {divider}
+            <select value={timeFilter} onChange={(e) => setTimeFilter(e.target.value)} className={plainSelect} aria-label="Time of day, your time">
+              {TIME_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
+            {divider}
+            {savedButton}
           </div>
-        </div>
 
-        {/* Phone: search on top, then one button that opens the rest */}
-        <div className="flex sm:hidden w-full items-center gap-2">
+          {/* Phone: one button opens the filters */}
           <button
             type="button"
             onClick={() => setSheetOpen(true)}
-            className="h-10 px-3.5 rounded-[10px] border border-[#DCE3EE] bg-white text-[14px] text-[#172033] cursor-pointer"
+            className="sm:hidden h-11 px-3.5 rounded-[10px] bg-[#EEF2F7] text-[15px] font-medium text-[#172033] cursor-pointer shrink-0"
           >
-            Filters and sort{hasActiveFilters ? ' (on)' : ''}
+            Filters{hasActiveFilters ? ' (on)' : ''}
           </button>
-          {savedButton}
-          <span className="ml-auto text-[14px] text-[#545B70] tabular-nums" aria-live="polite">{count}</span>
         </div>
+
+        {hasActiveFilters && (
+          <div className="flex items-center gap-3 pt-2 text-[14px]">
+            <button
+              type="button"
+              onClick={onResetFilters}
+              className="text-[#2445C8] underline underline-offset-4 decoration-[#2445C8]/40 hover:decoration-[#2445C8] cursor-pointer"
+            >
+              {t('filters.reset')}
+            </button>
+          </div>
+        )}
       </div>
 
       {sheetOpen && (
@@ -221,6 +246,18 @@ export const PreplyFilters: React.FC<PreplyFiltersProps> = ({
                 </select>
               </label>
             ))}
+
+            <label className="flex items-center gap-3 h-11 px-3 rounded-[10px] border border-[#DCE3EE] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={savedOnly}
+                onChange={(e) => setSavedOnly(e.target.checked)}
+                className="w-5 h-5 accent-[#2445C8]"
+              />
+              <span className="text-[15px] text-[#172033]">
+                Only show saved tutors{savedCount > 0 ? ` (${savedCount})` : ''}
+              </span>
+            </label>
 
             <div className="flex items-center gap-3 pt-2">
               <button

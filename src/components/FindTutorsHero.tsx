@@ -44,7 +44,7 @@ export const FindTutorsHero: React.FC<FindTutorsHeroProps> = ({
 
   return (
     <section className="bg-white">
-      <div className="max-w-[1200px] mx-auto px-5 sm:px-8 pt-10 sm:pt-16 pb-14 sm:pb-20 grid lg:grid-cols-12 gap-12 lg:gap-16 items-start">
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-16 pb-14 sm:pb-20 grid lg:grid-cols-12 gap-12 lg:gap-16 items-start">
         {/* Left: the word, the promise, the action */}
         <div className="lg:col-span-7">
           <p lang="km" className="font-moul text-[#172033] text-[72px] sm:text-[104px] leading-[1.45] -ml-1">
