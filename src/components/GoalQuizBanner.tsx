@@ -1,6 +1,14 @@
 import React from 'react';
 
 import { GoalPreference } from './GoalSelectionModal';
+import { BriefcaseIcon, FamilyHomeIcon, KhmerNotebookIcon, TukTukIcon } from './ui/KhmerIcons';
+
+const GoalIcon: Record<string, React.FC<{ className?: string }>> = {
+  career: BriefcaseIcon,
+  kids: FamilyHomeIcon,
+  exams: KhmerNotebookIcon,
+  travel: TukTukIcon,
+};
 
 interface GoalQuizBannerProps {
   userGoal: GoalPreference | null;
@@ -101,8 +109,13 @@ export const GoalQuizBanner: React.FC<GoalQuizBannerProps> = ({
                     : 'bg-white border-[#DCE3EE] hover:border-[#2445C8]'
                 }`}
               >
-                <span className="block text-base font-semibold text-[#172033]">{item.title}</span>
-                <span className="hidden sm:block text-sm text-[#545B70] mt-0.5">{item.desc}</span>
+                <span className="flex items-center gap-3">
+                  {GoalIcon[item.id] && React.createElement(GoalIcon[item.id], { className: 'w-10 h-10 sm:w-11 sm:h-11 shrink-0' })}
+                  <span className="min-w-0">
+                    <span className="block text-base font-semibold text-[#172033]">{item.title}</span>
+                    <span className="hidden sm:block text-sm text-[#545B70] mt-0.5">{item.desc}</span>
+                  </span>
+                </span>
               </button>
               );
             })}

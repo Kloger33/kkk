@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { usePrototype } from '../context/PrototypeContext';
 import { analytics } from '../services/analytics';
 import { TutorAvatarContent } from './ui/TutorAvatar';
+import { LotusIcon } from './ui/KhmerIcons';
 import { createBooking, Lesson, PaymentChoice } from '../services/kto';
 import {
   upcomingMoments,
@@ -332,6 +333,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
           {step === 'done' && (
             <div className="space-y-5">
+              <LotusIcon className="w-16 h-16 -mb-2" />
               <p className="text-[17px] leading-relaxed text-[#172033]">
                 {kind === 'trial' ? 'Your 30-minute trial' : 'Your 60-minute lesson'} with {tutor.name} is on{' '}
                 <strong className="font-semibold">{confirmed ? `${confirmed.date}, ${confirmed.timeSlot}` : when}</strong>.

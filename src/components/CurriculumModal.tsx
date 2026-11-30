@@ -2,6 +2,24 @@ import React, { useState } from 'react';
 import { STARTER_CURRICULUM } from '../data/tutorsData';
 import { playNativeKhmerAudio, stopNativeAudio } from '../utils/khmerAudio';
 import { Volume2, Square } from 'lucide-react';
+import {
+  SampeahIcon,
+  TukTukIcon,
+  MarketBasketIcon,
+  NoodleBowlIcon,
+  HelpBubbleIcon,
+  PhoneChatIcon,
+} from './ui/KhmerIcons';
+
+/** One drawing per lesson, showing the situation the lesson is about. */
+const ModuleIcon: Record<string, React.FC<{ className?: string }>> = {
+  'mod-1': SampeahIcon,
+  'mod-2': TukTukIcon,
+  'mod-3': MarketBasketIcon,
+  'mod-4': NoodleBowlIcon,
+  'mod-5': HelpBubbleIcon,
+  'mod-6': PhoneChatIcon,
+};
 
 interface CurriculumModalProps {
   onSelectPracticeModule: (moduleName: string) => void;
@@ -69,8 +87,13 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({ onSelectPracti
                         : 'border-[#DCE3EE] bg-white text-[#172033] hover:border-[#9AABD6]'
                     }`}
                   >
-                    <span className="text-sm text-[#545B70] tabular-nums">Lesson {i + 1}</span>
-                    <span className="block text-[15px] font-semibold">{mod.title}</span>
+                    <span className="flex items-center gap-3">
+                      {ModuleIcon[mod.id] && React.createElement(ModuleIcon[mod.id], { className: 'w-9 h-9 shrink-0' })}
+                      <span>
+                        <span className="text-sm text-[#545B70] tabular-nums">Lesson {i + 1}</span>
+                        <span className="block text-[15px] font-semibold">{mod.title}</span>
+                      </span>
+                    </span>
                   </button>
                 </li>
               );
@@ -82,6 +105,8 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({ onSelectPracti
         <section aria-labelledby="lesson-title" className="min-w-0">
           <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-6 border-b border-[#E6EBF3]">
             <div className="max-w-[60ch]">
+              {ModuleIcon[activeModule.id] &&
+                React.createElement(ModuleIcon[activeModule.id], { className: 'w-16 h-16 mb-3 -ml-1' })}
               <h2 id="lesson-title" className="text-2xl sm:text-[28px] font-bold text-[#172033]">
                 {activeModule.title}
               </h2>

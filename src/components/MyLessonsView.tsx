@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { viewerIsOnPhnomPenhTime, viewerPlaceName } from '../utils/time';
+import { SproutCalendarIcon } from './ui/KhmerIcons';
 import { Lesson, cancelLesson, reviewLesson } from '../services/kto';
 import { useAuth } from '../context/AuthContext';
 
@@ -85,6 +86,7 @@ export const MyLessonsView: React.FC<MyLessonsViewProps> = ({
 
 const Empty: React.FC<{ text: string; action: string; onAction: () => void }> = ({ text, action, onAction }) => (
   <div className="mt-10 rounded-[14px] bg-[#EEF2F7] px-6 py-8">
+    <SproutCalendarIcon className="w-14 h-14 mb-3" />
     <p className="text-[16px] text-[#172033]">{text}</p>
     <button
       onClick={onAction}

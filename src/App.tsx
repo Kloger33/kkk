@@ -7,6 +7,7 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { PreplyNavbar } from './components/PreplyNavbar';
 import { PreplyFilters } from './components/PreplyFilters';
 import { tutorMatches } from './utils/search';
+import { SampeahIcon, FamilyHomeIcon, LotusSearchIcon } from './components/ui/KhmerIcons';
 import { slotInstant, viewerTimeZone } from './utils/time';
 
 const viewerHour = (d: Date) =>
@@ -497,6 +498,7 @@ export default function App() {
                 </div>
               ) : tutors.length === 0 ? (
                 <div className="py-14 max-w-[52ch] mx-auto text-center">
+                  <SampeahIcon className="w-16 h-16 mx-auto mb-3" />
                   <p className="text-xl font-semibold text-[#172033]">Our first tutors are joining now</p>
                   <p className="mt-2 text-[16px] text-[#545B70]">
                     We are checking their student IDs. Please come back in a few days, or email support@khmertutors.com
@@ -534,9 +536,7 @@ export default function App() {
                 <div className="bg-white border border-[#DCE3EE] rounded-[14px] px-6 py-12 text-center space-y-4">
                   {savedOnly ? (
                     <>
-                      <div className="w-12 h-12 rounded-full bg-[#F2B23A]/20 text-[#172033] mx-auto flex items-center justify-center">
-                        <Heart className="w-6 h-6 stroke-[2]" />
-                      </div>
+                      <FamilyHomeIcon className="w-14 h-14 mx-auto" />
                       <h3 className="font-display text-base font-bold text-[#172033]">
                         No saved tutors yet
                       </h3>
@@ -552,6 +552,7 @@ export default function App() {
                     </>
                   ) : (
                     <>
+                      <LotusSearchIcon className="w-14 h-14 mx-auto" />
                       <p className="text-[17px] font-semibold text-[#172033]">
                         {searchQuery.trim()
                           ? `No tutor matches "${searchQuery.trim()}"`
